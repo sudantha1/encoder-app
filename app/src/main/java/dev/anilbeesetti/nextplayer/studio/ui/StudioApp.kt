@@ -79,6 +79,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -317,13 +319,13 @@ private fun CurvedTopBar(
             .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StudioLogo(size = 42.dp, circular = true)
-        Spacer(Modifier.width(12.dp))
+        StudioLogo(size = 40.dp, circular = true)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 "ENCODER STUDIO",
                 color = StudioColors.TextMuted,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                 maxLines = 1,
             )
             AnimatedContent(
@@ -337,13 +339,16 @@ private fun CurvedTopBar(
                 Text(
                     currentTitle,
                     color = StudioColors.TextPrimary,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         ConnectionChip(connection, server)
     }
 }
@@ -361,23 +366,23 @@ private fun ConnectionChip(connection: ConnectionStatus, server: String) {
     )
     Row(
         modifier = Modifier
-            .widthIn(max = 154.dp)
+            .widthIn(max = 148.dp)
             .clip(PillShape)
             .background(color.copy(alpha = 0.12f))
             .border(1.dp, color.copy(alpha = 0.35f), PillShape)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Only pulse while connecting; when ONLINE use static dot for zero idle GPU drain.
         PulseDot(color, active = connection == ConnectionStatus.CONNECTING)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(5.dp))
         Icon(
             if (connection == ConnectionStatus.OFFLINE) Icons.Rounded.CloudOff else Icons.Rounded.CloudDone,
             contentDescription = null,
             tint = color,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier.size(14.dp),
         )
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(4.dp))
         Text(
             when (connection) {
                 ConnectionStatus.ONLINE -> server.substringAfter("://").substringBefore(":")
@@ -385,7 +390,7 @@ private fun ConnectionChip(connection: ConnectionStatus, server: String) {
                 ConnectionStatus.CONNECTING -> "Syncing"
             },
             color = color,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -509,27 +514,38 @@ private fun SmoothNavTabItem(
             .clipToBounds()
             .bouncyClick(onClick = onClick),
         content = {
-            Box(contentAlignment = Alignment.TopEnd) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = tab.icon,
                     contentDescription = tab.label,
                     tint = tint,
-                    modifier = Modifier.size(21.dp).padding(1.dp),
+                    modifier = Modifier.size(22.dp),
                 )
                 if (badgeCount > 0) {
+                    val badgeBorderColor = if (selected) StudioColors.Indigo else StudioColors.BgElevated
                     Box(
                         modifier = Modifier
-                            .size(14.dp)
+                            .align(Alignment.TopEnd)
+                            .offset(x = 7.dp, y = (-6).dp)
+                            .widthIn(min = 15.dp)
+                            .height(15.dp)
                             .clip(CircleShape)
-                            .background( if (selected) Color.White else StudioColors.Cyan),
+                            .background(if (selected) Color.White else StudioColors.Cyan)
+                            .border(1.5.dp, badgeBorderColor, CircleShape)
+                            .padding(horizontal = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = if (badgeCount > 9) "9+" else "$badgeCount",
                             color = Color(0xFF060912),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Black,
+                            style = TextStyle(
+                                fontSize = 8.5.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
                             maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -548,7 +564,7 @@ private fun SmoothNavTabItem(
     ) { measurables, constraints ->
         val iconPlaceable = measurables[0].measure(Constraints())
         val labelPlaceable = measurables[1].measure(Constraints())
-        val gapPx = 6.dp.roundToPx()
+        val gapPx = if (badgeCount > 0) 10.dp.roundToPx() else 6.dp.roundToPx()
         val padUnselected = 17.dp.roundToPx()
         val padSelected = 16.dp.roundToPx()
         val horizontalPad = lerpInt(padUnselected, padSelected, progress)

@@ -902,19 +902,30 @@ class DownloadEngine private constructor(private val appContext: Context) {
             }
         }
 
+        private fun decodePercentFully(raw: String): String {
+            var current = raw
+            repeat(2) {
+                if (!current.contains('%')) return current
+                val next = runCatching { URLDecoder.decode(current, "UTF-8") }.getOrDefault(current)
+                if (next == current) return current
+                current = next
+            }
+            return current
+        }
+
         private fun parseDispositionFilename(header: String): String? {
             val match = Regex("filename\\*?=['\"]?(?:UTF-8'')?([^'\";]+)", RegexOption.IGNORE_CASE)
                 .find(header)
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.trim()
-            return match?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
+            return match?.let(::decodePercentFully)
         }
 
         private fun extractFilenameFromUrl(url: String): String {
             val withoutQuery = url.substringBefore('?').substringBefore('#')
             val rawLast = withoutQuery.substringAfterLast('/', "").trim()
-            val decoded = runCatching { URLDecoder.decode(rawLast, "UTF-8") }.getOrDefault(rawLast)
+            val decoded = decodePercentFully(rawLast)
             return decoded.ifBlank { "Video_${System.currentTimeMillis()}.mp4" }
         }
     }
