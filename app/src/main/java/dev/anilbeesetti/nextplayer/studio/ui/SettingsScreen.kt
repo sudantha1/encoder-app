@@ -61,7 +61,7 @@ fun SettingsScreen(
 ) {
     LazyColumn(
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {
         item(key = "server") { ServerCard(state.serverUrl, onSaveServer) }
@@ -78,12 +78,12 @@ fun SettingsScreen(
                     icon = Icons.Rounded.Tune,
                     brush = StudioColors.Brand,
                     title = "Player settings",
-                    subtitle = "Decoder, gestures, audio, subtitles, appearance — Next Player engine",
+                    subtitle = "Decoder, gestures, audio, subtitles — Next Player core",
                     onClick = onOpenPlayerSettings,
                 )
                 NavRow(
                     icon = Icons.Rounded.Folder,
-                    brush = Brush.linearGradient(listOf(StudioColors.Amber, StudioColors.Pink)),
+                    brush = StudioColors.Brand,
                     title = "Local video library",
                     subtitle = "Browse & play videos stored on this device",
                     onClick = onOpenLocalLibrary,
@@ -93,7 +93,7 @@ fun SettingsScreen(
         item(key = "about") {
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StudioLogo(size = 52.dp)
+                    StudioLogo(size = 48.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(
@@ -102,7 +102,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            "v$versionName • Next Player Core • ADM Turbo Downloader",
+                            "v$versionName • Next Player Core • Turbo Downloader",
                             color = StudioColors.TextMuted,
                             style = MaterialTheme.typography.labelSmall,
                         )
@@ -136,17 +136,17 @@ private fun ServerCard(current: String, onSave: (String) -> Unit) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(StudioColors.Bg.copy(alpha = 0.7f))
-                .border(1.dp, StudioColors.Stroke, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 16.dp),
+                .clip(RoundedCornerShape(15.dp))
+                .background(StudioColors.Bg)
+                .border(1.dp, StudioColors.Stroke, RoundedCornerShape(15.dp))
+                .padding(horizontal = 14.dp, vertical = 15.dp),
         ) {
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
                 singleLine = true,
                 textStyle = MonoStyle.copy(color = StudioColors.TextPrimary),
-                cursorBrush = SolidColor(StudioColors.Cyan),
+                cursorBrush = SolidColor(StudioColors.AccentLight),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
                     onDone = {
@@ -176,11 +176,7 @@ private fun PollCard(current: Long, onChange: (Long) -> Unit) {
     val options = listOf(1000L to "1s", 1500L to "1.5s", 3000L to "3s", 5000L to "5s")
     GlassCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircleIconBadge(
-                Icons.Rounded.Timer,
-                Brush.linearGradient(listOf(StudioColors.Cyan, StudioColors.Emerald)),
-                size = 36.dp,
-            )
+            CircleIconBadge(Icons.Rounded.Timer, StudioColors.Brand, size = 36.dp)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Live refresh rate", color = StudioColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
@@ -206,11 +202,11 @@ private fun NavRow(icon: ImageVector, brush: Brush, title: String, subtitle: Str
         modifier = Modifier
             .fillMaxWidth()
             .bouncyClick(onClick = onClick)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircleIconBadge(icon, brush, size = 40.dp)
+        CircleIconBadge(icon, brush, size = 38.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = StudioColors.TextPrimary, style = MaterialTheme.typography.titleSmall)

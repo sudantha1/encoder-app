@@ -86,7 +86,7 @@ import dev.anilbeesetti.nextplayer.studio.download.formatBytes
 import kotlin.math.roundToInt
 
 private val SPEED_STEPS_KBPS = intArrayOf(
-    0, // MAX (index 8 when reversed, handled below)
+    0,
     512,
     1024,
     2048,
@@ -111,7 +111,7 @@ fun DownloadsScreen(
     onUpdateSettings: ((DownloadSettings) -> DownloadSettings) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var filterIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = All, 1 = Active, 2 = Completed
+    var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAddUrl by rememberSaveable { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<DownloadTask?>(null) }
@@ -131,7 +131,6 @@ fun DownloadsScreen(
                 1 -> latestTasks.filter { it.status != DownloadStatus.COMPLETED }
                 2 -> latestTasks.filter { it.status == DownloadStatus.COMPLETED }
                 else -> {
-                    // Active / queued / paused first, then completed sorted by newest completion.
                     val ongoing = latestTasks.filter { it.status != DownloadStatus.COMPLETED }
                     val done = latestTasks
                         .filter { it.status == DownloadStatus.COMPLETED }
@@ -183,23 +182,15 @@ fun DownloadsScreen(
                     IconChipButton(
                         icon = Icons.Rounded.Add,
                         contentDescription = "Add direct download",
-                        tint = if (showAddUrl) Color.White else StudioColors.Cyan,
-                        background = if (showAddUrl) {
-                            StudioColors.Violet.copy(alpha = 0.45f)
-                        } else {
-                            StudioColors.Card.copy(alpha = 0.9f)
-                        },
+                        tint = if (showAddUrl) Color.White else StudioColors.TextPrimary,
+                        background = if (showAddUrl) StudioColors.Accent else StudioColors.Card,
                         onClick = { showAddUrl = !showAddUrl },
                     )
                     IconChipButton(
                         icon = Icons.Rounded.Tune,
                         contentDescription = "Download engine settings",
-                        tint = if (showSettings) Color.White else StudioColors.Violet,
-                        background = if (showSettings) {
-                            StudioColors.Violet.copy(alpha = 0.45f)
-                        } else {
-                            StudioColors.Card.copy(alpha = 0.9f)
-                        },
+                        tint = if (showSettings) Color.White else StudioColors.TextPrimary,
+                        background = if (showSettings) StudioColors.Accent else StudioColors.Card,
                         onClick = { showSettings = !showSettings },
                     )
                 }
@@ -210,7 +201,7 @@ fun DownloadsScreen(
                             GhostButton(
                                 text = "Pause all",
                                 icon = Icons.Rounded.Pause,
-                                tint = StudioColors.Amber,
+                                tint = StudioColors.TextPrimary,
                                 modifier = Modifier.weight(1f),
                                 onClick = onPauseAll,
                             )
@@ -313,7 +304,7 @@ fun DownloadsScreen(
                         pendingRemove = null
                     },
                 ) {
-                    Text(if (isCompleted) "Delete file" else "Cancel download", color = StudioColors.Rose)
+                    Text(if (isCompleted) "Delete file" else "Cancel download", color = StudioColors.DangerColor)
                 }
             },
             dismissButton = {
@@ -325,7 +316,7 @@ fun DownloadsScreen(
                                 pendingRemove = null
                             },
                         ) {
-                            Text("List only", color = StudioColors.Cyan)
+                            Text("List only", color = StudioColors.AccentLight)
                         }
                     }
                     TextButton(onClick = { pendingRemove = null }) {
@@ -355,9 +346,9 @@ private fun DirectDownloadUrlCard(onSubmit: (String) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(StudioColors.Bg.copy(alpha = 0.75f))
-                .border(1.dp, StudioColors.Stroke, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(15.dp))
+                .background(StudioColors.Bg)
+                .border(1.dp, StudioColors.Stroke, RoundedCornerShape(15.dp))
                 .padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -376,7 +367,7 @@ private fun DirectDownloadUrlCard(onSubmit: (String) -> Unit) {
                     onValueChange = { url = it },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = StudioColors.TextPrimary),
-                    cursorBrush = SolidColor(StudioColors.Cyan),
+                    cursorBrush = SolidColor(StudioColors.AccentLight),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                     modifier = Modifier.fillMaxWidth(),
@@ -402,13 +393,12 @@ private fun DirectDownloadUrlCard(onSubmit: (String) -> Unit) {
     }
 }
 
-/** ADM-style Download Engine configuration card matching the user's reference layout. */
+/** ADM-style Download Engine configuration card styled in the clean 4-color dark theme. */
 @Composable
 fun AdmEngineSettingsCard(
     settings: DownloadSettings,
     onUpdate: ((DownloadSettings) -> DownloadSettings) -> Unit,
 ) {
-    // Map speedLimitKbps -> slider position 0..7 where 7 = MAX (0 kbps unlimited).
     val speedSliderPos = remember(settings.speedLimitKbps) {
         if (settings.speedLimitKbps <= 0) {
             7f
@@ -420,29 +410,29 @@ fun AdmEngineSettingsCard(
         }
     }
 
-    GlassCard(Modifier.fillMaxWidth(), highlight = true) {
+    GlassCard(Modifier.fillMaxWidth()) {
         SectionTitle(
             title = "Download engine",
-            trailing = { Pill("ADM TURBO", StudioColors.Cyan) },
+            trailing = { Pill("TURBO", StudioColors.AccentLight) },
         )
         Spacer(Modifier.height(14.dp))
 
-        // Folder for files
         Text("Folder for files", color = StudioColors.TextSecondary, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(StudioColors.Bg.copy(alpha = 0.65f))
+                .background(StudioColors.Bg)
+                .border(1.dp, StudioColors.Stroke, RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.FolderOpen, null, tint = StudioColors.Cyan, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.FolderOpen, null, tint = StudioColors.AccentLight, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 settings.folderDisplay,
-                color = StudioColors.Cyan,
+                color = StudioColors.TextSecondary,
                 style = MonoStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -451,7 +441,6 @@ fun AdmEngineSettingsCard(
 
         Spacer(Modifier.height(14.dp))
 
-        // Simultaneous downloads (1..3)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Simultaneous downloads",
@@ -461,7 +450,7 @@ fun AdmEngineSettingsCard(
             Spacer(Modifier.width(8.dp))
             Text(
                 "${settings.simultaneousDownloads}",
-                color = StudioColors.Cyan,
+                color = StudioColors.AccentLight,
                 style = MaterialTheme.typography.titleSmall,
             )
             Spacer(Modifier.weight(1f))
@@ -482,13 +471,12 @@ fun AdmEngineSettingsCard(
             valueRange = 1f..3f,
             steps = 1,
             colors = SliderDefaults.colors(
-                thumbColor = StudioColors.Cyan,
-                activeTrackColor = StudioColors.Violet,
+                thumbColor = StudioColors.AccentLight,
+                activeTrackColor = StudioColors.Accent,
                 inactiveTrackColor = Color.White.copy(alpha = 0.12f),
             ),
         )
 
-        // Threads per download (1..16)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Threads per download",
@@ -498,7 +486,7 @@ fun AdmEngineSettingsCard(
             Spacer(Modifier.width(8.dp))
             Text(
                 "${settings.threadsPerDownload}",
-                color = StudioColors.Cyan,
+                color = StudioColors.AccentLight,
                 style = MaterialTheme.typography.titleSmall,
             )
             Spacer(Modifier.weight(1f))
@@ -515,13 +503,12 @@ fun AdmEngineSettingsCard(
             valueRange = 1f..16f,
             steps = 14,
             colors = SliderDefaults.colors(
-                thumbColor = StudioColors.Cyan,
-                activeTrackColor = StudioColors.Violet,
+                thumbColor = StudioColors.AccentLight,
+                activeTrackColor = StudioColors.Accent,
                 inactiveTrackColor = Color.White.copy(alpha = 0.12f),
             ),
         )
 
-        // Download speed limit (512 KB/s .. MAX)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Download speed",
@@ -531,7 +518,7 @@ fun AdmEngineSettingsCard(
             Spacer(Modifier.width(8.dp))
             Text(
                 settings.speedLimitLabel,
-                color = StudioColors.Cyan,
+                color = StudioColors.AccentLight,
                 style = MaterialTheme.typography.titleSmall,
             )
         }
@@ -547,8 +534,8 @@ fun AdmEngineSettingsCard(
             valueRange = 0f..7f,
             steps = 6,
             colors = SliderDefaults.colors(
-                thumbColor = StudioColors.Cyan,
-                activeTrackColor = StudioColors.Emerald,
+                thumbColor = StudioColors.AccentLight,
+                activeTrackColor = StudioColors.Accent,
                 inactiveTrackColor = Color.White.copy(alpha = 0.12f),
             ),
         )
@@ -581,7 +568,7 @@ private fun EngineToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.04f))
+            .background(Color.White.copy(alpha = 0.035f))
             .bouncyClick { onCheckedChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -596,7 +583,7 @@ private fun EngineToggleRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = StudioColors.Violet,
+                checkedTrackColor = StudioColors.Accent,
                 uncheckedThumbColor = StudioColors.TextSecondary,
                 uncheckedTrackColor = StudioColors.Bg,
             ),
@@ -613,10 +600,10 @@ private fun ActiveDownloadCard(
     onCancel: () -> Unit,
 ) {
     val (badgeColor, badgeText) = when (task.status) {
-        DownloadStatus.DOWNLOADING -> StudioColors.Cyan to "DOWNLOADING"
-        DownloadStatus.QUEUED -> StudioColors.Amber to "IN QUEUE"
-        DownloadStatus.PAUSED -> StudioColors.Violet to "PAUSED"
-        DownloadStatus.FAILED -> StudioColors.Rose to "PAUSED • RETRY"
+        DownloadStatus.DOWNLOADING -> StudioColors.AccentLight to "DOWNLOADING"
+        DownloadStatus.QUEUED -> StudioColors.TextSecondary to "IN QUEUE"
+        DownloadStatus.PAUSED -> StudioColors.TextSecondary to "PAUSED"
+        DownloadStatus.FAILED -> StudioColors.DangerColor to "PAUSED • RETRY"
         DownloadStatus.COMPLETED -> StudioColors.Emerald to "COMPLETED"
     }
     val threadCount = if (task.segments.isNotEmpty()) task.segments.size else configuredThreads
@@ -629,7 +616,7 @@ private fun ActiveDownloadCard(
             Pill(badgeText, badgeColor)
             Spacer(Modifier.width(8.dp))
             if (task.supportsRange || task.segments.size > 1) {
-                Pill("$threadCount threads", StudioColors.Emerald)
+                Pill("$threadCount threads", StudioColors.TextSecondary)
             }
             Spacer(Modifier.weight(1f))
             Text(
@@ -649,7 +636,6 @@ private fun ActiveDownloadCard(
         )
 
         Spacer(Modifier.height(12.dp))
-        // Single-Canvas multi-thread segment visualizer (zero child composables, ultra-low CPU).
         MultiSegmentProgressBar(
             fraction = task.progressFraction,
             totalBytes = task.totalBytes,
@@ -657,7 +643,7 @@ private fun ActiveDownloadCard(
             active = task.status == DownloadStatus.DOWNLOADING,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(11.dp),
+                .height(10.dp),
         )
 
         Spacer(Modifier.height(10.dp))
@@ -665,19 +651,27 @@ private fun ActiveDownloadCard(
             Text(task.sizeProgressText, color = StudioColors.TextSecondary, style = MonoStyle)
             Spacer(Modifier.weight(1f))
             if (task.status == DownloadStatus.DOWNLOADING) {
-                Icon(Icons.Rounded.Speed, null, tint = StudioColors.Cyan, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Speed, null, tint = StudioColors.AccentLight, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(task.speedText, color = StudioColors.Cyan, style = MonoStyle.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    task.speedText,
+                    color = StudioColors.AccentLight,
+                    style = MonoStyle.copy(fontWeight = FontWeight.Bold),
+                )
                 Spacer(Modifier.width(10.dp))
-                Icon(Icons.Rounded.Schedule, null, tint = StudioColors.Amber, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Schedule, null, tint = StudioColors.TextSecondary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(task.etaText, color = StudioColors.Amber, style = MonoStyle)
+                Text(task.etaText, color = StudioColors.TextSecondary, style = MonoStyle)
             } else if (task.status == DownloadStatus.QUEUED) {
-                Text("Waiting for active download…", color = StudioColors.TextMuted, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "Waiting for active download…",
+                    color = StudioColors.TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             } else if (task.error.isNotBlank()) {
                 Text(
                     task.error,
-                    color = StudioColors.Rose,
+                    color = StudioColors.DangerColor,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -690,11 +684,10 @@ private fun ActiveDownloadCard(
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.QUEUED) {
-                GradientButton(
+                GhostButton(
                     text = "Pause",
                     icon = Icons.Rounded.Pause,
-                    brush = Brush.horizontalGradient(listOf(StudioColors.Violet, StudioColors.Indigo)),
-                    height = 44.dp,
+                    tint = StudioColors.TextPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = onPause,
                 )
@@ -702,7 +695,7 @@ private fun ActiveDownloadCard(
                 GradientButton(
                     text = if (task.status == DownloadStatus.FAILED) "Retry" else "Resume",
                     icon = if (task.status == DownloadStatus.FAILED) Icons.Rounded.Refresh else Icons.Rounded.PlayArrow,
-                    brush = StudioColors.Success,
+                    brush = StudioColors.BrandHorizontal,
                     height = 44.dp,
                     modifier = Modifier.weight(1f),
                     onClick = onResume,
@@ -711,17 +704,13 @@ private fun ActiveDownloadCard(
             IconChipButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = "Cancel download",
-                tint = StudioColors.Rose,
+                tint = StudioColors.DangerColor,
                 onClick = onCancel,
             )
         }
     }
 }
 
-/**
- * Draws all parallel HTTP Range segments on one lightweight Canvas so the user can watch
- * every thread fill its byte slice simultaneously (ADM-style) with zero layout overhead.
- */
 @Composable
 private fun MultiSegmentProgressBar(
     fraction: Float,
@@ -732,10 +721,10 @@ private fun MultiSegmentProgressBar(
 ) {
     val fillBrush = remember(active) {
         if (active) {
-            Brush.horizontalGradient(listOf(StudioColors.Violet, StudioColors.Cyan))
+            StudioColors.BrandHorizontal
         } else {
             Brush.horizontalGradient(
-                listOf(StudioColors.Violet.copy(alpha = 0.6f), StudioColors.Indigo.copy(alpha = 0.6f)),
+                listOf(StudioColors.Accent.copy(alpha = 0.45f), StudioColors.AccentLight.copy(alpha = 0.45f)),
             )
         }
     }
@@ -759,11 +748,10 @@ private fun MultiSegmentProgressBar(
                         size = Size((segWidth).coerceAtMost(w - xStart), h),
                     )
                 }
-                // Subtle segment divider tick
                 if (seg.start > 0L) {
                     val dividerX = ((seg.start.toDouble() / totalD) * w).toFloat()
                     drawLine(
-                        color = StudioColors.Bg.copy(alpha = 0.7f),
+                        color = StudioColors.Bg.copy(alpha = 0.75f),
                         start = Offset(dividerX, 0f),
                         end = Offset(dividerX, h),
                         strokeWidth = 1.5f,
@@ -806,7 +794,7 @@ private fun CompletedDownloadCard(
                 },
             )
             Spacer(Modifier.width(8.dp))
-            Pill(formatBytes(task.totalBytes.coerceAtLeast(task.downloadedBytes)), StudioColors.Cyan)
+            Pill(formatBytes(task.totalBytes.coerceAtLeast(task.downloadedBytes)), StudioColors.TextSecondary)
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -842,7 +830,7 @@ private fun CompletedDownloadCard(
             IconChipButton(
                 icon = Icons.Rounded.DeleteOutline,
                 contentDescription = "Delete download",
-                tint = StudioColors.Rose,
+                tint = StudioColors.DangerColor,
                 onClick = onDelete,
             )
         }
@@ -855,7 +843,7 @@ private fun DownloadSearchBar(query: String, onQueryChange: (String) -> Unit, co
         modifier = Modifier
             .fillMaxWidth()
             .clip(PillShape)
-            .background(StudioColors.Card.copy(alpha = 0.92f))
+            .background(StudioColors.Card)
             .border(1.dp, StudioColors.Stroke, PillShape)
             .padding(start = 18.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -875,14 +863,14 @@ private fun DownloadSearchBar(query: String, onQueryChange: (String) -> Unit, co
                 onValueChange = onQueryChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = StudioColors.TextPrimary),
-                cursorBrush = SolidColor(StudioColors.Cyan),
+                cursorBrush = SolidColor(StudioColors.AccentLight),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         AnimatedVisibility(visible = query.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut()) {
             IconChipButton(Icons.Rounded.Close, "Clear", background = Color.Transparent) { onQueryChange("") }
         }
-        Pill("$count", StudioColors.Cyan, modifier = Modifier.padding(end = 4.dp))
+        Pill("$count", StudioColors.TextSecondary, modifier = Modifier.padding(end = 4.dp))
     }
 }
 
@@ -931,7 +919,7 @@ private fun EmptyDownloadsCard(
                 GhostButton(
                     text = "Configure engine ($threads threads)",
                     icon = Icons.Rounded.Tune,
-                    tint = StudioColors.Cyan,
+                    tint = StudioColors.AccentLight,
                     onClick = onOpenSettings,
                 )
             }

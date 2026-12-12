@@ -60,7 +60,7 @@ import dev.anilbeesetti.nextplayer.studio.VideoItem
 import dev.anilbeesetti.nextplayer.studio.download.DownloadStatus
 import dev.anilbeesetti.nextplayer.studio.download.DownloadTask
 
-private val HeaderBannerShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private val HeaderBannerShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
 
 @Composable
 fun LibraryScreen(
@@ -138,7 +138,7 @@ fun LibraryScreen(
                         onDelete(video)
                         pendingDelete = null
                     },
-                ) { Text("Delete", color = StudioColors.Rose) }
+                ) { Text("Delete", color = StudioColors.DangerColor) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
@@ -155,7 +155,7 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, count: Int
         modifier = Modifier
             .fillMaxWidth()
             .clip(PillShape)
-            .background(StudioColors.Card.copy(alpha = 0.92f))
+            .background(StudioColors.Card)
             .border(1.dp, StudioColors.Stroke, PillShape)
             .padding(start = 18.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -175,23 +175,17 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, count: Int
                 onValueChange = onQueryChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = StudioColors.TextPrimary),
-                cursorBrush = SolidColor(StudioColors.Cyan),
+                cursorBrush = SolidColor(StudioColors.AccentLight),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         AnimatedVisibility(visible = query.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut()) {
             IconChipButton(Icons.Rounded.Close, "Clear", background = Color.Transparent) { onQueryChange("") }
         }
-        Pill("$count", StudioColors.Cyan, modifier = Modifier.padding(end = 4.dp))
+        Pill("$count", StudioColors.TextSecondary, modifier = Modifier.padding(end = 4.dp))
     }
 }
 
-/**
- * Clean, overlap-free cinematic video card:
- * - Top pills row and center play medallion sit in distinct vertical zones so badges never collide
- *   with the play circle (fixes the overlap and background square artifact seen in screenshots).
- * - Reflects live in-built download state (offline ready / downloading % / one-tap download).
- */
 @Composable
 private fun VideoCard(
     video: VideoItem,
@@ -214,26 +208,22 @@ private fun VideoCard(
                 .bouncyClick(onClick = onPlay)
                 .drawWithCache {
                     val bgBrush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF281F63),
-                            Color(0xFF17254A),
-                            Color(0xFF0E3247),
-                        ),
+                        colors = listOf(Color(0xFF141822), Color(0xFF1B2130)),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height),
                     )
                     val glowBrush = Brush.radialGradient(
-                        colors = listOf(StudioColors.Cyan.copy(alpha = 0.22f), Color.Transparent),
-                        center = Offset(size.width * 0.82f, size.height * 0.55f),
-                        radius = size.width * 0.55f,
+                        colors = listOf(StudioColors.Accent.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.62f),
+                        radius = size.width * 0.45f,
                     )
-                    val bottomDivider = Color.White.copy(alpha = 0.07f)
+                    val bottomDivider = StudioColors.Stroke
                     onDrawBehind {
                         drawRect(bgBrush)
                         drawCircle(
                             brush = glowBrush,
-                            radius = size.width * 0.55f,
-                            center = Offset(size.width * 0.82f, size.height * 0.55f),
+                            radius = size.width * 0.45f,
+                            center = Offset(size.width * 0.5f, size.height * 0.62f),
                         )
                         drawLine(
                             color = bottomDivider,
@@ -245,27 +235,28 @@ private fun VideoCard(
                 }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            // Zone 1: Metadata pills cleanly arranged across the top with zero overlap.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Pill("${"%.1f".format(video.outSizeMb)} MB", StudioColors.Emerald)
+                Pill("${"%.1f".format(video.outSizeMb)} MB", StudioColors.TextPrimary)
                 if (video.savedPercent > 0) {
-                    Pill("-${video.savedPercent}%", StudioColors.Cyan)
+                    Pill("-${video.savedPercent}%", StudioColors.Emerald)
                 }
                 Spacer(Modifier.weight(1f))
                 when {
                     isDownloaded -> Pill("OFFLINE", StudioColors.Emerald)
-                    downloadTask != null && isDownloading -> Pill(downloadTask.progressPercentText, StudioColors.Cyan)
-                    else -> Pill("HEVC fMP4", StudioColors.Amber)
+                    downloadTask != null && isDownloading -> Pill(
+                        downloadTask.progressPercentText,
+                        StudioColors.AccentLight,
+                    )
+                    else -> Pill("HEVC fMP4", StudioColors.TextSecondary)
                 }
             }
 
             Spacer(Modifier.height(12.dp))
 
-            // Zone 2: Centered glowing Play medallion with generous breathing room below the pills.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -274,17 +265,17 @@ private fun VideoCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(50.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .border(1.2.dp, Color.White.copy(alpha = 0.40f), CircleShape),
+                        .background(StudioColors.Accent.copy(alpha = 0.22f))
+                        .border(1.2.dp, StudioColors.AccentLight.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Rounded.PlayArrow,
                         contentDescription = "Play",
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }
@@ -319,7 +310,12 @@ private fun VideoCard(
                     modifier = Modifier.weight(1f),
                     onClick = onPlay,
                 )
-                IconChipButton(Icons.Rounded.ContentCopy, "Copy link", tint = StudioColors.Cyan, onClick = onCopy)
+                IconChipButton(
+                    Icons.Rounded.ContentCopy,
+                    "Copy link",
+                    tint = StudioColors.TextSecondary,
+                    onClick = onCopy,
+                )
                 IconChipButton(
                     icon = when {
                         isDownloaded -> Icons.Rounded.CheckCircle
@@ -328,13 +324,18 @@ private fun VideoCard(
                     },
                     contentDescription = "Download",
                     tint = when {
-                        isDownloaded -> StudioColors.Cyan
-                        isDownloading -> StudioColors.Amber
-                        else -> StudioColors.Emerald
+                        isDownloaded -> StudioColors.Emerald
+                        isDownloading -> StudioColors.AccentLight
+                        else -> StudioColors.TextPrimary
                     },
                     onClick = onDownloadClick,
                 )
-                IconChipButton(Icons.Rounded.DeleteOutline, "Delete", tint = StudioColors.Rose, onClick = onDelete)
+                IconChipButton(
+                    Icons.Rounded.DeleteOutline,
+                    "Delete",
+                    tint = StudioColors.DangerColor,
+                    onClick = onDelete,
+                )
             }
         }
     }
@@ -347,7 +348,7 @@ private fun EmptyLibrary(hasQuery: Boolean) {
             Modifier.fillMaxWidth().padding(vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircleIconBadge(Icons.Rounded.VideoLibrary, StudioColors.Brand, size = 56.dp)
+            CircleIconBadge(Icons.Rounded.VideoLibrary, StudioColors.Brand, size = 54.dp)
             Spacer(Modifier.height(14.dp))
             Text(
                 if (hasQuery) "No matching videos" else "No encoded videos yet",

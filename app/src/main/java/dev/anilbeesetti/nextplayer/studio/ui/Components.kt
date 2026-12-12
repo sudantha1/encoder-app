@@ -74,25 +74,22 @@ import dev.anilbeesetti.nextplayer.R
 import dev.anilbeesetti.nextplayer.studio.ChunkState
 import kotlin.math.roundToInt
 
-val CardShape = RoundedCornerShape(24.dp)
+val CardShape = RoundedCornerShape(22.dp)
 val PillShape = RoundedCornerShape(50)
 
-private val CardSurfaceBrush = Brush.verticalGradient(
-    listOf(StudioColors.CardHigh.copy(alpha = 0.94f), StudioColors.Card.copy(alpha = 0.90f)),
-)
 private val CardBorderBrush = Brush.linearGradient(
     listOf(StudioColors.StrokeStrong, StudioColors.Stroke),
 )
 private val CardHighlightBorderBrush = Brush.linearGradient(
-    listOf(StudioColors.Violet.copy(alpha = 0.72f), StudioColors.Cyan.copy(alpha = 0.52f)),
+    listOf(StudioColors.Accent.copy(alpha = 0.65f), StudioColors.AccentLight.copy(alpha = 0.35f)),
 )
 private val RingSweepBrush = Brush.sweepGradient(
-    listOf(StudioColors.Violet, StudioColors.Cyan, StudioColors.Pink, StudioColors.Violet),
+    listOf(StudioColors.AccentDark, StudioColors.Accent, StudioColors.AccentLight, StudioColors.AccentDark),
 )
 
 /**
- * Battery-optimized aurora backdrop: radial gradients are computed once and cached on the GPU
- * display list via [drawWithCache], consuming 0% CPU and 0% GPU when the screen is idle.
+ * Minimalist OLED-friendly dark obsidian canvas with a whisper-subtle ambient top blue sheen.
+ * Cached on the GPU via [drawWithCache] so idle GPU/CPU usage is 0%.
  */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
@@ -103,23 +100,15 @@ fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
             .drawWithCache {
                 val w = size.width
                 val h = size.height
-                val topCenter = Offset(w * 0.22f, h * 0.08f)
-                val topRadius = (w * 0.85f).coerceAtLeast(1f)
+                val topCenter = Offset(w * 0.5f, h * 0.02f)
+                val topRadius = (w * 0.95f).coerceAtLeast(1f)
                 val topBrush = Brush.radialGradient(
-                    colors = listOf(StudioColors.Violet.copy(alpha = 0.25f), Color.Transparent),
+                    colors = listOf(StudioColors.Accent.copy(alpha = 0.08f), Color.Transparent),
                     center = topCenter,
                     radius = topRadius,
                 )
-                val midCenter = Offset(w * 0.88f, h * 0.48f)
-                val midRadius = (w * 0.80f).coerceAtLeast(1f)
-                val midBrush = Brush.radialGradient(
-                    colors = listOf(StudioColors.Cyan.copy(alpha = 0.15f), Color.Transparent),
-                    center = midCenter,
-                    radius = midRadius,
-                )
                 onDrawBehind {
                     drawCircle(brush = topBrush, radius = topRadius, center = topCenter)
-                    drawCircle(brush = midBrush, radius = midRadius, center = midCenter)
                 }
             },
         content = content,
@@ -136,7 +125,7 @@ fun GlassCard(
     Column(
         modifier = modifier
             .clip(CardShape)
-            .background(CardSurfaceBrush)
+            .background(StudioColors.SubtleSurface)
             .border(
                 BorderStroke(1.dp, if (highlight) CardHighlightBorderBrush else CardBorderBrush),
                 CardShape,
@@ -177,16 +166,16 @@ fun GradientButton(
     brush: Brush = StudioColors.BrandHorizontal,
     loading: Boolean = false,
     enabled: Boolean = true,
-    height: Dp = 52.dp,
+    height: Dp = 50.dp,
     onClick: () -> Unit,
 ) {
-    val alpha by animateFloatAsState(if (enabled) 1f else 0.45f, label = "btnAlpha")
+    val alpha by animateFloatAsState(if (enabled) 1f else 0.42f, label = "btnAlpha")
     Box(
         modifier = modifier
             .height(height)
             .graphicsLayer { this.alpha = alpha }
             .bouncyClick(enabled = enabled && !loading, onClick = onClick)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(brush)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
@@ -199,7 +188,7 @@ fun GradientButton(
                     strokeWidth = 2.dp,
                 )
             } else if (icon != null) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
             }
             Spacer(Modifier.width(8.dp))
             Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -218,11 +207,11 @@ fun GhostButton(
 ) {
     Row(
         modifier = modifier
-            .height(46.dp)
+            .height(44.dp)
             .bouncyClick(enabled = !loading, onClick = onClick)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, StudioColors.Stroke, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, StudioColors.Stroke, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -243,7 +232,7 @@ fun IconChipButton(
     contentDescription: String,
     modifier: Modifier = Modifier,
     tint: Color = StudioColors.TextSecondary,
-    background: Color = Color.White.copy(alpha = 0.06f),
+    background: Color = Color.White.copy(alpha = 0.05f),
     onClick: () -> Unit,
 ) {
     Box(
@@ -264,8 +253,8 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, leading: (@C
     Row(
         modifier = modifier
             .clip(PillShape)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.32f), PillShape)
+            .background(color.copy(alpha = 0.13f))
+            .border(1.dp, color.copy(alpha = 0.28f), PillShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -279,14 +268,14 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, leading: (@C
 
 /**
  * Only allocates an infinite animation when [active] is true; when [active] is false, draws a
- * static glowing indicator with 0 frame wakeups so idle battery drain is zero.
+ * static indicator with 0 frame wakeups so idle battery drain is zero.
  */
 @Composable
 fun PulseDot(color: Color, active: Boolean, modifier: Modifier = Modifier) {
     if (!active) {
         Canvas(modifier = modifier.size(10.dp)) {
             val r = size.minDimension / 2f
-            drawCircle(color.copy(alpha = 0.24f), radius = r)
+            drawCircle(color.copy(alpha = 0.22f), radius = r)
             drawCircle(color, radius = r * 0.68f)
         }
         return
@@ -300,17 +289,17 @@ fun PulseDot(color: Color, active: Boolean, modifier: Modifier = Modifier) {
     )
     Canvas(modifier = modifier.size(10.dp)) {
         val r = size.minDimension / 2f
-        drawCircle(color.copy(alpha = (1f - pulse) * 0.48f), radius = r * (1f + pulse * 1.15f))
+        drawCircle(color.copy(alpha = (1f - pulse) * 0.45f), radius = r * (1f + pulse * 1.15f))
         drawCircle(color, radius = r * 0.7f)
     }
 }
 
-/** Gradient ring with animated sweep. */
+/** Clean monochromatic accent progress ring with animated sweep. */
 @Composable
 fun ProgressRing(
     progress: Float,
     modifier: Modifier = Modifier,
-    stroke: Dp = 12.dp,
+    stroke: Dp = 11.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val animated by animateFloatAsState(
@@ -377,9 +366,9 @@ fun AnimatedBar(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(7.dp)
                 .clip(PillShape)
-                .background(Color.White.copy(alpha = 0.06f))
+                .background(Color.White.copy(alpha = 0.07f))
                 .drawBehind {
                     if (animated > 0f) {
                         drawRoundRect(
@@ -393,17 +382,18 @@ fun AnimatedBar(
     }
 }
 
+/** Uniform minimalist dark stat tile (no carnival multi-color backgrounds). */
 @Composable
-fun RowScope.StatTile(icon: ImageVector, value: String, label: String, accent: Color) {
+fun RowScope.StatTile(icon: ImageVector, value: String, label: String, accent: Color = StudioColors.AccentLight) {
     Column(
         modifier = Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(accent.copy(alpha = 0.08f))
-            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(StudioColors.Card)
+            .border(1.dp, StudioColors.Stroke, RoundedCornerShape(18.dp))
             .padding(14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
         Spacer(Modifier.height(10.dp))
         Text(
             value,
@@ -417,10 +407,11 @@ fun RowScope.StatTile(icon: ImageVector, value: String, label: String, accent: C
 }
 
 /**
- * Single-Canvas 40-Chunk Matrix:
- * - Renders all 40 rounded chunk boxes, fill bars, status borders, AND live percentage labels (`0%`..`100%`)
- *   in ONE GPU pass without creating 40 Box composables or 80 animation coroutines.
- * - Eliminates the first-scroll composition hitch on the Studio tab completely (< 0.25ms layout+draw).
+ * Single-Canvas 40-Chunk Matrix using the disciplined 4-color dark palette:
+ * - Done: Emerald
+ * - Encoding: Electric Blue
+ * - Pending: Subtle White/Slate
+ * - Idle: Obsidian Dark
  */
 @Composable
 fun ChunkMatrixCanvas(
@@ -447,7 +438,7 @@ fun ChunkMatrixCanvas(
     }
     val idleTextPaint = remember(textSizePx) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = StudioColors.TextSecondary.copy(alpha = 0.78f).toArgb()
+            color = StudioColors.TextSecondary.copy(alpha = 0.72f).toArgb()
             textSize = textSizePx
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
@@ -484,25 +475,23 @@ fun ChunkMatrixCanvas(
             val fillFraction = when (status) {
                 "done" -> 1f
                 "encoding" -> ((chunk?.pct ?: 0f) / 100f).coerceIn(0.06f, 1f)
-                "pending" -> 0.12f
+                "pending" -> 0.14f
                 else -> 0f
             }
             val (fillColor, borderColor) = when (status) {
-                "done" -> StudioColors.Emerald.copy(alpha = 0.42f) to StudioColors.Emerald.copy(alpha = 0.72f)
-                "encoding" -> StudioColors.Violet.copy(alpha = 0.58f) to StudioColors.Cyan.copy(alpha = 0.78f)
-                "pending" -> StudioColors.Amber.copy(alpha = 0.25f) to StudioColors.Amber.copy(alpha = 0.55f)
-                else -> Color.Transparent to Color.White.copy(alpha = 0.10f)
+                "done" -> StudioColors.Emerald.copy(alpha = 0.36f) to StudioColors.Emerald.copy(alpha = 0.68f)
+                "encoding" -> StudioColors.Accent.copy(alpha = 0.50f) to StudioColors.AccentLight.copy(alpha = 0.72f)
+                "pending" -> StudioColors.TextSecondary.copy(alpha = 0.22f) to StudioColors.TextSecondary.copy(alpha = 0.45f)
+                else -> Color.Transparent to Color.White.copy(alpha = 0.09f)
             }
 
-            // Base cell background
             drawRoundRect(
-                color = Color(0xFF0A1020),
+                color = StudioColors.BgElevated,
                 topLeft = Offset(left, top),
                 size = Size(cellW, cellH),
                 cornerRadius = corner,
             )
 
-            // Smooth rising progress fill inside rounded cell bounds
             if (fillFraction > 0f) {
                 clipCellPath.reset()
                 clipCellPath.addRoundRect(
@@ -521,7 +510,6 @@ fun ChunkMatrixCanvas(
                 }
             }
 
-            // Crisp cell border
             drawRoundRect(
                 color = borderColor,
                 topLeft = Offset(left, top),
@@ -530,7 +518,6 @@ fun ChunkMatrixCanvas(
                 style = Stroke(width = strokePx),
             )
 
-            // Centered percentage text inside the box (e.g. 0%, 45%, 100%)
             val paint = if (status == "done" || status == "encoding") activeTextPaint else idleTextPaint
             drawContext.canvas.nativeCanvas.drawText(
                 "$pctInt%",
@@ -547,9 +534,9 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, trailing: (@Compo
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
-                .size(width = 4.dp, height = 18.dp)
+                .size(width = 3.5.dp, height = 16.dp)
                 .clip(PillShape)
-                .background(StudioColors.Brand),
+                .background(StudioColors.Accent),
         )
         Spacer(Modifier.width(10.dp))
         Text(title, color = StudioColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
@@ -589,7 +576,7 @@ fun ShimmerBlock(modifier: Modifier = Modifier) {
             .drawBehind {
                 drawRect(
                     brush = Brush.linearGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.08f), Color.Transparent),
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent),
                         start = Offset(size.width * x, 0f),
                         end = Offset(size.width * x + size.width * 0.6f, size.height),
                     ),
@@ -599,7 +586,12 @@ fun ShimmerBlock(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun CircleIconBadge(icon: ImageVector, brush: Brush, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+fun CircleIconBadge(
+    icon: ImageVector,
+    brush: Brush = StudioColors.Brand,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+) {
     Box(
         modifier = modifier
             .size(size)

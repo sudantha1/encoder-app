@@ -37,20 +37,24 @@ import dev.anilbeesetti.nextplayer.feature.player.PlayerActivity
 import dev.anilbeesetti.nextplayer.studio.download.DownloadEngine
 import dev.anilbeesetti.nextplayer.studio.download.DownloadStatus
 import dev.anilbeesetti.nextplayer.studio.download.DownloadTask
+import dev.anilbeesetti.nextplayer.studio.download.formatBytes
+import dev.anilbeesetti.nextplayer.studio.recent.RecentHistoryStore
+import dev.anilbeesetti.nextplayer.studio.recent.RecentVideoItem
 import dev.anilbeesetti.nextplayer.studio.ui.StudioActions
 import dev.anilbeesetti.nextplayer.studio.ui.StudioApp
 import dev.anilbeesetti.nextplayer.studio.ui.StudioTab
 import dev.anilbeesetti.nextplayer.studio.ui.StudioTheme
+import java.util.Locale
 
 /**
- * Launcher activity: Encoder Studio dashboard + in-built ADM-style multi-threaded downloader.
- * Video playback (both online streams and offline downloaded files) is handled by Next Player's
- * [PlayerActivity] (Media3 ExoPlayer + FFmpeg extension core).
+ * Launcher activity: Encoder Studio dashboard, in-built ADM-style downloader, and 7-day Recent history.
+ * Video playback (online streams and offline downloads) uses Next Player's [PlayerActivity].
  */
 class StudioActivity : ComponentActivity() {
 
     private val viewModel: StudioViewModel by viewModels()
     private lateinit var downloadEngine: DownloadEngine
+    private lateinit var recentStore: RecentHistoryStore
 
     private var requestedTab by mutableStateOf<Int?>(null)
 
@@ -76,9 +80,11 @@ class StudioActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         downloadEngine = DownloadEngine.getInstance(applicationContext)
+        recentStore = RecentHistoryStore.getInstance(applicationContext)
         if (savedInstanceState == null) {
             consumeTabExtra(intent)
             downloadEngine.syncWithDownloadFolder()
+            recentStore.pruneExpired()
             requestMediaSyncPermissionOnceIfNeeded()
         }
 
@@ -107,7 +113,7 @@ class StudioActivity : ComponentActivity() {
                     )
                 }
                 playTogether(anims)
-                duration = 360L
+                duration = 340L
                 doOnEnd { provider.remove() }
                 start()
             }
@@ -123,6 +129,7 @@ class StudioActivity : ComponentActivity() {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 val downloadTasks by downloadEngine.tasks.collectAsStateWithLifecycle()
                 val downloadSettings by downloadEngine.settings.collectAsStateWithLifecycle()
+                val recentItems by recentStore.items.collectAsStateWithLifecycle()
 
                 val actions = remember {
                     StudioActions(
@@ -141,6 +148,9 @@ class StudioActivity : ComponentActivity() {
                         onResumeAllDownloads = downloadEngine::resumeAll,
                         onRemoveDownload = downloadEngine::remove,
                         onPlayDownloadedTask = ::playDownloadedTask,
+                        onPlayRecentItem = ::playRecentItem,
+                        onRemoveRecentItem = recentStore::remove,
+                        onClearRecentHistory = recentStore::clearAll,
                         onUpdateDownloadSettings = downloadEngine::updateSettings,
                         onDeleteVideo = { viewModel.deleteVideo(it.id) },
                         onSaveServer = viewModel::updateServer,
@@ -153,6 +163,7 @@ class StudioActivity : ComponentActivity() {
                     state = state,
                     downloadTasks = downloadTasks,
                     downloadSettings = downloadSettings,
+                    recentItems = recentItems,
                     requestedTab = requestedTab,
                     onConsumedRequestedTab = { requestedTab = null },
                     messages = viewModel.messages,
@@ -165,6 +176,7 @@ class StudioActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        recentStore.pruneExpired()
         viewModel.startPolling()
     }
 
@@ -189,7 +201,6 @@ class StudioActivity : ComponentActivity() {
         }
     }
 
-    /** Asks once on first launch for video-media read access so external files/renames in Download/EncoderStudio sync too. */
     private fun requestMediaSyncPermissionOnceIfNeeded() {
         val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_VIDEO
@@ -203,15 +214,29 @@ class StudioActivity : ComponentActivity() {
         runCatching { mediaPermissionLauncher.launch(perm) }
     }
 
-    /** Plays local offline file in Next Player if already downloaded, otherwise streams directly. */
     private fun playVideoOrOffline(video: VideoItem, downloadTask: DownloadTask?) {
+        val sizeLabel = if (video.outSizeMb > 0) String.format(Locale.US, "%.1f MB", video.outSizeMb) else ""
         if (downloadTask?.status == DownloadStatus.COMPLETED && downloadTask.contentUri.isNotBlank()) {
+            recentStore.recordPlay(
+                filename = downloadTask.filename,
+                playUri = downloadTask.contentUri,
+                remoteUrl = video.streamUrl,
+                isOffline = true,
+                sizeText = sizeLabel.ifBlank { formatBytes(downloadTask.totalBytes) },
+            )
             playUriInNextPlayer(
                 uri = downloadTask.contentUri.toUri(),
                 title = downloadTask.filename,
                 grantReadPermission = true,
             )
         } else {
+            recentStore.recordPlay(
+                filename = video.filename,
+                playUri = video.streamUrl,
+                remoteUrl = video.streamUrl,
+                isOffline = false,
+                sizeText = sizeLabel,
+            )
             playUriInNextPlayer(
                 uri = video.streamUrl.toUri(),
                 title = video.filename,
@@ -225,10 +250,58 @@ class StudioActivity : ComponentActivity() {
             Toast.makeText(this, "File not found on storage", Toast.LENGTH_SHORT).show()
             return
         }
+        val remote = if (task.url.startsWith("http://") || task.url.startsWith("https://")) task.url else ""
+        recentStore.recordPlay(
+            filename = task.filename,
+            playUri = task.contentUri,
+            remoteUrl = remote,
+            isOffline = true,
+            sizeText = formatBytes(task.totalBytes.coerceAtLeast(task.downloadedBytes)),
+        )
         playUriInNextPlayer(
             uri = task.contentUri.toUri(),
             title = task.filename,
             grantReadPermission = true,
+        )
+    }
+
+    private fun playRecentItem(item: RecentVideoItem) {
+        val localReadable = item.isOffline && item.playUri.startsWith("content://") && runCatching {
+            contentResolver.openFileDescriptor(item.playUri.toUri(), "r")?.use { true } ?: false
+        }.getOrDefault(false)
+
+        val targetUri: String
+        val grantRead: Boolean
+        val playingOffline: Boolean
+        if (localReadable) {
+            targetUri = item.playUri
+            grantRead = true
+            playingOffline = true
+        } else if (item.remoteUrl.startsWith("http://") || item.remoteUrl.startsWith("https://")) {
+            targetUri = item.remoteUrl
+            grantRead = false
+            playingOffline = false
+        } else if (!item.isOffline && item.playUri.isNotBlank()) {
+            targetUri = item.playUri
+            grantRead = false
+            playingOffline = false
+        } else {
+            Toast.makeText(this, "File no longer exists on storage", Toast.LENGTH_SHORT).show()
+            recentStore.remove(item.id)
+            return
+        }
+
+        recentStore.recordPlay(
+            filename = item.filename,
+            playUri = targetUri,
+            remoteUrl = item.remoteUrl,
+            isOffline = playingOffline,
+            sizeText = item.sizeText,
+        )
+        playUriInNextPlayer(
+            uri = targetUri.toUri(),
+            title = item.filename,
+            grantReadPermission = grantRead,
         )
     }
 

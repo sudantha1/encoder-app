@@ -11,36 +11,50 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+/**
+ * Disciplined 4-color minimalist dark palette:
+ * 1. Obsidian Dark surfaces (#0A0B0F / #161922)
+ * 2. Crisp White & Cool Slate text/icons (#F3F5F8 / #9BA3B4)
+ * 3. Signature Electric Blue accent (#3B82F6 / #60A5FA)
+ * 4. Semantic status (Emerald #22C58B for Done/Online; muted Crimson #E05263 only for destructive actions)
+ */
 object StudioColors {
-    val Bg = Color(0xFF060912)
-    val BgElevated = Color(0xFF0C1222)
-    val Card = Color(0xFF111A2E)
-    val CardHigh = Color(0xFF17223A)
-    val Stroke = Color(0x1FFFFFFF)
-    val StrokeStrong = Color(0x33FFFFFF)
-    val Violet = Color(0xFF7C5CFF)
-    val Indigo = Color(0xFF5B6CFF)
-    val Cyan = Color(0xFF22D3EE)
-    val Pink = Color(0xFFF472B6)
-    val Emerald = Color(0xFF34D399)
-    val Amber = Color(0xFFFBBF24)
-    val Rose = Color(0xFFFB7185)
-    val TextPrimary = Color(0xFFF1F5FF)
-    val TextSecondary = Color(0xFFA3AECB)
-    val TextMuted = Color(0xFF66728F)
+    // 1. Dark surfaces
+    val Bg = Color(0xFF0A0B0F)
+    val BgElevated = Color(0xFF111319)
+    val Card = Color(0xFF161922)
+    val CardHigh = Color(0xFF1C202B)
+    val Stroke = Color(0x14FFFFFF)
+    val StrokeStrong = Color(0x24FFFFFF)
 
-    val Brand = Brush.linearGradient(listOf(Violet, Indigo, Cyan))
-    val BrandHorizontal = Brush.horizontalGradient(listOf(Violet, Cyan))
-    val Danger = Brush.horizontalGradient(listOf(Color(0xFFE11D48), Color(0xFFF97316)))
-    val Success = Brush.horizontalGradient(listOf(Color(0xFF10B981), Cyan))
+    // 2. Neutral typography & icons
+    val TextPrimary = Color(0xFFF3F5F8)
+    val TextSecondary = Color(0xFF9BA3B4)
+    val TextMuted = Color(0xFF666E80)
+
+    // 3. Single primary accent (Electric Blue)
+    val Accent = Color(0xFF3B82F6)
+    val AccentLight = Color(0xFF60A5FA)
+    val AccentDark = Color(0xFF2563EB)
+
+    // 4. Semantic status
+    val Emerald = Color(0xFF22C58B)
+    val DangerColor = Color(0xFFE05263)
+
+    // Clean tonal same-hue brushes (no multi-color rainbows)
+    val Brand = Brush.linearGradient(listOf(AccentDark, Accent))
+    val BrandHorizontal = Brush.horizontalGradient(listOf(AccentDark, Accent))
+    val Danger = Brush.horizontalGradient(listOf(Color(0xFFC83E50), DangerColor))
+    val Success = Brush.horizontalGradient(listOf(Color(0xFF1AA674), Emerald))
+    val SubtleSurface = Brush.verticalGradient(listOf(CardHigh, Card))
 }
 
 private val StudioScheme = darkColorScheme(
-    primary = StudioColors.Violet,
+    primary = StudioColors.Accent,
     onPrimary = Color.White,
-    secondary = StudioColors.Cyan,
-    onSecondary = Color(0xFF00141A),
-    tertiary = StudioColors.Pink,
+    secondary = StudioColors.AccentLight,
+    onSecondary = Color(0xFF081224),
+    tertiary = StudioColors.Emerald,
     background = StudioColors.Bg,
     onBackground = StudioColors.TextPrimary,
     surface = StudioColors.Card,
@@ -48,7 +62,7 @@ private val StudioScheme = darkColorScheme(
     surfaceVariant = StudioColors.CardHigh,
     onSurfaceVariant = StudioColors.TextSecondary,
     outline = StudioColors.StrokeStrong,
-    error = StudioColors.Rose,
+    error = StudioColors.DangerColor,
 )
 
 private val base = Typography()
@@ -61,7 +75,7 @@ private val StudioTypography = Typography(
     titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold),
     titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
     labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold),
-    labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp),
+    labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp),
 )
 
 val MonoStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp)

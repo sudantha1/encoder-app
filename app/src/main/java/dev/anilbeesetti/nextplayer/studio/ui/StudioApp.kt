@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
@@ -93,6 +94,7 @@ import dev.anilbeesetti.nextplayer.studio.VideoItem
 import dev.anilbeesetti.nextplayer.studio.download.DownloadSettings
 import dev.anilbeesetti.nextplayer.studio.download.DownloadStatus
 import dev.anilbeesetti.nextplayer.studio.download.DownloadTask
+import dev.anilbeesetti.nextplayer.studio.recent.RecentVideoItem
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -104,6 +106,7 @@ enum class StudioTab(val label: String, val icon: ImageVector) {
     DASHBOARD("Studio", Icons.Rounded.Dashboard),
     LIBRARY("Library", Icons.Rounded.VideoLibrary),
     DOWNLOADS("Downloads", Icons.Rounded.Download),
+    RECENT("Recent", Icons.Rounded.History),
     SETTINGS("Settings", Icons.Rounded.Settings),
 }
 
@@ -123,6 +126,9 @@ class StudioActions(
     val onResumeAllDownloads: () -> Unit,
     val onRemoveDownload: (taskId: String, deleteFile: Boolean) -> Unit,
     val onPlayDownloadedTask: (DownloadTask) -> Unit,
+    val onPlayRecentItem: (RecentVideoItem) -> Unit,
+    val onRemoveRecentItem: (String) -> Unit,
+    val onClearRecentHistory: () -> Unit,
     val onUpdateDownloadSettings: ((DownloadSettings) -> DownloadSettings) -> Unit,
     val onDeleteVideo: (VideoItem) -> Unit,
     val onSaveServer: (String) -> Unit,
@@ -136,6 +142,7 @@ fun StudioApp(
     state: StudioUiState,
     downloadTasks: List<DownloadTask>,
     downloadSettings: DownloadSettings,
+    recentItems: List<RecentVideoItem>,
     requestedTab: Int?,
     onConsumedRequestedTab: () -> Unit,
     messages: Flow<String>,
@@ -192,11 +199,11 @@ fun StudioApp(
             transitionSpec = {
                 val dir = if (targetState > initialState) 1 else -1
                 (
-                    fadeIn(tween(260)) +
-                        slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { dir * it / 8 }
+                    fadeIn(tween(240)) +
+                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { dir * it / 8 }
                     ) togetherWith (
-                    fadeOut(tween(150)) +
-                        slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -dir * it / 10 }
+                    fadeOut(tween(140)) +
+                        slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -dir * it / 10 }
                     )
             },
             label = "tabs",
@@ -235,6 +242,13 @@ fun StudioApp(
                     onPlayCompleted = actions.onPlayDownloadedTask,
                     onUpdateSettings = actions.onUpdateDownloadSettings,
                 )
+                StudioTab.RECENT -> RecentScreen(
+                    items = recentItems,
+                    contentPadding = listPadding,
+                    onPlay = actions.onPlayRecentItem,
+                    onRemove = actions.onRemoveRecentItem,
+                    onClearAll = actions.onClearRecentHistory,
+                )
                 StudioTab.SETTINGS -> SettingsScreen(
                     state = state,
                     downloadSettings = downloadSettings,
@@ -251,7 +265,7 @@ fun StudioApp(
 
         AnimatedVisibility(
             visible = entered,
-            enter = fadeIn(tween(420)) + slideInVertically(tween(460, easing = FastOutSlowInEasing)) { -it },
+            enter = fadeIn(tween(400)) + slideInVertically(tween(440, easing = FastOutSlowInEasing)) { -it },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             CurvedTopBar(
@@ -264,15 +278,15 @@ fun StudioApp(
 
         AnimatedVisibility(
             visible = entered,
-            enter = fadeIn(tween(420, delayMillis = 80)) +
-                slideInVertically(tween(480, delayMillis = 80, easing = FastOutSlowInEasing)) { it },
+            enter = fadeIn(tween(400, delayMillis = 70)) +
+                slideInVertically(tween(460, delayMillis = 70, easing = FastOutSlowInEasing)) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             CurvedBottomNav(
                 selected = tab,
                 activeDownloadsBadge = activeDownloadCount,
                 onSelect = { tab = it },
-                modifier = Modifier.padding(bottom = navBottom + 14.dp, start = 12.dp, end = 12.dp),
+                modifier = Modifier.padding(bottom = navBottom + 14.dp, start = 10.dp, end = 10.dp),
             )
         }
 
@@ -295,10 +309,6 @@ fun StudioApp(
     }
 }
 
-/**
- * Floating curved capsule Top Bar matching the curved Bottom Bar aesthetic, with an opaque
- * elevated surface so scrolled cards pass cleanly underneath without text collision.
- */
 @Composable
 private fun CurvedTopBar(
     title: String,
@@ -310,7 +320,7 @@ private fun CurvedTopBar(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                shadowElevation = 24f
+                shadowElevation = 20f
                 shape = PillShape
                 clip = true
             }
@@ -358,8 +368,8 @@ private fun ConnectionChip(connection: ConnectionStatus, server: String) {
     val color by animateColorAsState(
         when (connection) {
             ConnectionStatus.ONLINE -> StudioColors.Emerald
-            ConnectionStatus.OFFLINE -> StudioColors.Rose
-            ConnectionStatus.CONNECTING -> StudioColors.Amber
+            ConnectionStatus.OFFLINE -> StudioColors.DangerColor
+            ConnectionStatus.CONNECTING -> StudioColors.TextSecondary
         },
         animationSpec = tween(350),
         label = "conn",
@@ -369,11 +379,10 @@ private fun ConnectionChip(connection: ConnectionStatus, server: String) {
             .widthIn(max = 148.dp)
             .clip(PillShape)
             .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.35f), PillShape)
+            .border(1.dp, color.copy(alpha = 0.30f), PillShape)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Only pulse while connecting; when ONLINE use static dot for zero idle GPU drain.
         PulseDot(color, active = connection == ConnectionStatus.CONNECTING)
         Spacer(Modifier.width(5.dp))
         Icon(
@@ -398,12 +407,8 @@ private fun ConnectionChip(connection: ConnectionStatus, server: String) {
 }
 
 /**
- * Smooth 4-Tab Curved Bottom Navigation Bar with continuous subpixel icon+label interpolation:
- * - Both Icon and Label remain composed at all times (no AnimatedVisibility add/remove snap!).
- * - As a tab transitions between selected (1f) and unselected (0f), the label width expands/collapses
- *   continuously pixel-by-pixel so the icon glides smoothly between center and leading position
- *   without ever jumping!
- * - The gradient capsule indicator tracks the exact dynamic bounds of the selected tab.
+ * 5-Tab Curved Bottom Navigation Bar (Studio, Library, Downloads, Recent, Settings)
+ * with continuous subpixel icon+label layout so icons glide smoothly with zero jumping.
  */
 @Composable
 private fun CurvedBottomNav(
@@ -427,13 +432,13 @@ private fun CurvedBottomNav(
     Box(
         modifier = modifier
             .graphicsLayer {
-                shadowElevation = 24f
+                shadowElevation = 20f
                 shape = PillShape
                 clip = true
             }
             .background(StudioColors.BgElevated.copy(alpha = 0.96f))
             .border(1.dp, StudioColors.StrokeStrong, PillShape)
-            .padding(6.dp),
+            .padding(5.dp),
     ) {
         Layout(
             modifier = Modifier.drawBehind {
@@ -465,7 +470,7 @@ private fun CurvedBottomNav(
                 }
             },
         ) { measurables, constraints ->
-            val itemHeightPx = 50.dp.roundToPx()
+            val itemHeightPx = 48.dp.roundToPx()
             val placeables = measurables.map {
                 it.measure(Constraints(minHeight = itemHeightPx, maxHeight = itemHeightPx))
             }
@@ -504,7 +509,7 @@ private fun SmoothNavTabItem(
     )
     val tint by animateColorAsState(
         targetValue = if (selected) Color.White else StudioColors.TextMuted,
-        animationSpec = tween(220),
+        animationSpec = tween(200),
         label = "tabTint_${tab.name}",
     )
 
@@ -519,10 +524,10 @@ private fun SmoothNavTabItem(
                     imageVector = tab.icon,
                     contentDescription = tab.label,
                     tint = tint,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(21.dp),
                 )
                 if (badgeCount > 0) {
-                    val badgeBorderColor = if (selected) StudioColors.Indigo else StudioColors.BgElevated
+                    val badgeBorderColor = if (selected) StudioColors.AccentDark else StudioColors.BgElevated
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -530,14 +535,14 @@ private fun SmoothNavTabItem(
                             .widthIn(min = 15.dp)
                             .height(15.dp)
                             .clip(CircleShape)
-                            .background(if (selected) Color.White else StudioColors.Cyan)
+                            .background(if (selected) Color.White else StudioColors.Accent)
                             .border(1.5.dp, badgeBorderColor, CircleShape)
                             .padding(horizontal = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = if (badgeCount > 9) "9+" else "$badgeCount",
-                            color = Color(0xFF060912),
+                            color = if (selected) StudioColors.Bg else Color.White,
                             style = TextStyle(
                                 fontSize = 8.5.sp,
                                 lineHeight = 9.sp,
@@ -553,7 +558,10 @@ private fun SmoothNavTabItem(
             Text(
                 text = tab.label,
                 color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.graphicsLayer {
@@ -564,9 +572,9 @@ private fun SmoothNavTabItem(
     ) { measurables, constraints ->
         val iconPlaceable = measurables[0].measure(Constraints())
         val labelPlaceable = measurables[1].measure(Constraints())
-        val gapPx = if (badgeCount > 0) 10.dp.roundToPx() else 6.dp.roundToPx()
-        val padUnselected = 17.dp.roundToPx()
-        val padSelected = 16.dp.roundToPx()
+        val gapPx = if (badgeCount > 0) 9.dp.roundToPx() else 6.dp.roundToPx()
+        val padUnselected = 13.dp.roundToPx()
+        val padSelected = 13.dp.roundToPx()
         val horizontalPad = lerpInt(padUnselected, padSelected, progress)
 
         val extraLabelSpan = ((gapPx + labelPlaceable.width) * progress).roundToInt()
@@ -609,12 +617,12 @@ private fun LaunchIntroOverlay(onFinished: () -> Unit) {
         launch {
             ringSweep.animateTo(
                 targetValue = 360f,
-                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 460, easing = FastOutSlowInEasing),
             )
         }
         delay(100)
-        textAlpha.animateTo(1f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
-        delay(200)
+        textAlpha.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        delay(180)
         launch {
             logoScale.animateTo(1.12f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
         }
@@ -640,11 +648,16 @@ private fun LaunchIntroOverlay(onFinished: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 4.dp.toPx()
+                    val stroke = 3.5.dp.toPx()
                     val pad = stroke / 2f
                     drawArc(
                         brush = Brush.sweepGradient(
-                            listOf(StudioColors.Violet, StudioColors.Cyan, StudioColors.Pink, StudioColors.Violet),
+                            listOf(
+                                StudioColors.AccentDark,
+                                StudioColors.Accent,
+                                StudioColors.AccentLight,
+                                StudioColors.AccentDark,
+                            ),
                         ),
                         startAngle = -90f,
                         sweepAngle = ringSweep.value,
@@ -671,8 +684,8 @@ private fun LaunchIntroOverlay(onFinished: () -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Distributed HEVC • Next Player • Turbo Downloader",
-                    color = StudioColors.Cyan,
+                    "Distributed HEVC • Next Player Core",
+                    color = StudioColors.TextSecondary,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
@@ -685,9 +698,9 @@ fun SegmentedSelector(options: List<String>, selectedIndex: Int, onSelect: (Int)
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(StudioColors.Bg.copy(alpha = 0.7f))
+            .background(StudioColors.Bg)
             .border(1.dp, StudioColors.Stroke, RoundedCornerShape(14.dp))
             .padding(4.dp),
     ) {
@@ -702,7 +715,7 @@ fun SegmentedSelector(options: List<String>, selectedIndex: Int, onSelect: (Int)
                 .offset { IntOffset(offset.roundToPx(), 0) }
                 .width(segment)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(StudioColors.BrandHorizontal),
         )
         Row(Modifier.fillMaxSize()) {

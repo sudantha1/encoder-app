@@ -57,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -70,9 +69,6 @@ import androidx.compose.ui.unit.dp
 import dev.anilbeesetti.nextplayer.studio.LiveState
 import dev.anilbeesetti.nextplayer.studio.QueueItem
 import dev.anilbeesetti.nextplayer.studio.StudioUiState
-
-private val DownloadBarBrush = Brush.horizontalGradient(listOf(StudioColors.Cyan, StudioColors.Indigo))
-private val SplitBarBrush = Brush.horizontalGradient(listOf(StudioColors.Amber, StudioColors.Pink))
 
 @Composable
 fun DashboardScreen(
@@ -88,7 +84,7 @@ fun DashboardScreen(
     val queue = state.data.queue
     LazyColumn(
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {
         item(key = "hero", contentType = "hero") {
@@ -96,8 +92,8 @@ fun DashboardScreen(
         }
         item(key = "stats", contentType = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile(Icons.Rounded.Bolt, "${"%.1f".format(live.totalFps)}", "TOTAL FPS", StudioColors.Cyan)
-                StatTile(Icons.Rounded.Memory, "${live.activeWorkers}", "ACTIVE", StudioColors.Violet)
+                StatTile(Icons.Rounded.Bolt, "${"%.1f".format(live.totalFps)}", "TOTAL FPS", StudioColors.AccentLight)
+                StatTile(Icons.Rounded.Memory, "${live.activeWorkers}", "ACTIVE", StudioColors.TextSecondary)
                 StatTile(
                     Icons.Rounded.ViewModule,
                     "${live.doneChunks}/${live.totalChunks}",
@@ -156,7 +152,7 @@ fun DashboardScreen(
 private fun HeroCard(live: LiveState, loaded: Boolean) {
     GlassCard(Modifier.fillMaxWidth(), highlight = live.mainRunning) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(progress = live.overallProgress, modifier = Modifier.size(114.dp)) {
+            ProgressRing(progress = live.overallProgress, modifier = Modifier.size(110.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "${(live.overallProgress * 100).toInt()}%",
@@ -209,7 +205,7 @@ private fun HeroCard(live: LiveState, loaded: Boolean) {
                         Text(
                             phase,
                             style = MonoStyle.copy(fontWeight = FontWeight.Bold),
-                            color = StudioColors.Cyan,
+                            color = StudioColors.AccentLight,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -249,15 +245,15 @@ private fun AddUrlCard(busy: Boolean, onAddUrl: (String) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(StudioColors.Bg.copy(alpha = 0.7f))
-                .border(1.dp, StudioColors.Stroke, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(15.dp))
+                .background(StudioColors.Bg)
+                .border(1.dp, StudioColors.Stroke, RoundedCornerShape(15.dp))
                 .padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Link, null, tint = StudioColors.TextMuted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f).padding(vertical = 16.dp)) {
+            Box(Modifier.weight(1f).padding(vertical = 15.dp)) {
                 if (url.isEmpty()) {
                     Text(
                         "Paste direct video URL…",
@@ -270,7 +266,7 @@ private fun AddUrlCard(busy: Boolean, onAddUrl: (String) -> Unit) {
                     onValueChange = { url = it },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = StudioColors.TextPrimary),
-                    cursorBrush = SolidColor(StudioColors.Cyan),
+                    cursorBrush = SolidColor(StudioColors.AccentLight),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                     modifier = Modifier.fillMaxWidth(),
@@ -331,6 +327,7 @@ private fun ControlsCard(
         GhostButton(
             text = "Wipe GitHub traces",
             icon = Icons.Rounded.CleaningServices,
+            tint = StudioColors.TextSecondary,
             loading = busy == "wipe",
             modifier = Modifier.fillMaxWidth(),
             onClick = onWipe,
@@ -347,13 +344,33 @@ private fun PipelineCard(live: LiveState) {
     GlassCard(Modifier.fillMaxWidth()) {
         SectionTitle("Pipeline")
         Spacer(Modifier.height(16.dp))
-        AnimatedBar("Download", live.dlPct, live.dlSpeed, DownloadBarBrush)
+        AnimatedBar(
+            "Download",
+            live.dlPct,
+            live.dlSpeed,
+            if (live.dlPct >= 100f) StudioColors.Success else StudioColors.BrandHorizontal,
+        )
         Spacer(Modifier.height(14.dp))
-        AnimatedBar("Split", live.splitPct, "40 parts", SplitBarBrush)
+        AnimatedBar(
+            "Split",
+            live.splitPct,
+            "40 parts",
+            if (live.splitPct >= 100f) StudioColors.Success else StudioColors.BrandHorizontal,
+        )
         Spacer(Modifier.height(14.dp))
-        AnimatedBar("Encode", live.encPct, "${"%.0f".format(live.totalFps)} fps", StudioColors.BrandHorizontal)
+        AnimatedBar(
+            "Encode",
+            live.encPct,
+            "${"%.0f".format(live.totalFps)} fps",
+            if (live.encPct >= 100f) StudioColors.Success else StudioColors.BrandHorizontal,
+        )
         Spacer(Modifier.height(14.dp))
-        AnimatedBar("Upload", live.upPct, live.upSpeed, StudioColors.Success)
+        AnimatedBar(
+            "Upload",
+            live.upPct,
+            live.upSpeed,
+            if (live.upPct >= 100f) StudioColors.Success else StudioColors.BrandHorizontal,
+        )
     }
 }
 
@@ -372,9 +389,9 @@ private fun ChunkGridCard(live: LiveState) {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Legend(StudioColors.Emerald, "Done")
-            Legend(StudioColors.Violet, "Encoding")
-            Legend(StudioColors.Amber, "Pending")
-            Legend(Color.White.copy(alpha = 0.2f), "Idle")
+            Legend(StudioColors.Accent, "Encoding")
+            Legend(StudioColors.TextSecondary, "Pending")
+            Legend(Color.White.copy(alpha = 0.18f), "Idle")
         }
     }
 }
@@ -399,11 +416,11 @@ private fun AccountsCard(live: LiveState) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.04f))
+                    .background(Color.White.copy(alpha = 0.035f))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Dns, null, tint = StudioColors.Indigo, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Dns, null, tint = StudioColors.TextSecondary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(acc.id, color = StudioColors.TextPrimary, style = MaterialTheme.typography.labelLarge)
@@ -413,7 +430,10 @@ private fun AccountsCard(live: LiveState) {
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
-                Pill("${acc.active} active", if (acc.active > 0) StudioColors.Violet else StudioColors.TextMuted)
+                Pill(
+                    "${acc.active} active",
+                    if (acc.active > 0) StudioColors.AccentLight else StudioColors.TextMuted,
+                )
             }
         }
     }
@@ -422,16 +442,16 @@ private fun AccountsCard(live: LiveState) {
 @Composable
 private fun QueueRow(item: QueueItem, deleting: Boolean, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val (color, label) = when (item.status) {
-        "processing" -> StudioColors.Cyan to "PROCESSING"
+        "processing" -> StudioColors.AccentLight to "PROCESSING"
         "done", "completed" -> StudioColors.Emerald to "DONE"
-        "failed" -> StudioColors.Rose to "FAILED"
-        else -> StudioColors.Amber to "PENDING"
+        "failed" -> StudioColors.DangerColor to "FAILED"
+        else -> StudioColors.TextSecondary to "PENDING"
     }
     var expanded by remember { mutableStateOf(false) }
     GlassCard(modifier.fillMaxWidth().bouncyClick { expanded = !expanded }, contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.14f)),
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.13f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.HourglassTop, null, tint = color, modifier = Modifier.size(18.dp))
@@ -452,7 +472,7 @@ private fun QueueRow(item: QueueItem, deleting: Boolean, onDelete: () -> Unit, m
             IconChipButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = "Remove",
-                tint = if (deleting) StudioColors.TextMuted else StudioColors.Rose,
+                tint = if (deleting) StudioColors.TextMuted else StudioColors.DangerColor,
                 onClick = onDelete,
             )
         }
@@ -463,10 +483,16 @@ private fun QueueRow(item: QueueItem, deleting: Boolean, onDelete: () -> Unit, m
         ) {
             Column {
                 Spacer(Modifier.height(10.dp))
-                Text(item.url, style = MonoStyle, color = StudioColors.Cyan, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(
+                    item.url,
+                    style = MonoStyle,
+                    color = StudioColors.AccentLight,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (item.error.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(item.error, style = MonoStyle, color = StudioColors.Rose)
+                    Text(item.error, style = MonoStyle, color = StudioColors.DangerColor)
                 }
                 if (item.createdAt.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
