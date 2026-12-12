@@ -1,16 +1,45 @@
 package dev.anilbeesetti.nextplayer.studio
 
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-/** Thin client for the Encoder Studio web panel API (port 7000 on the VPS). */
+/**
+ * Battery-friendly HTTP client for the Encoder Studio web panel API (port 7000 on the VPS).
+ * Reuses persistent keep-alive TCP sockets via OkHttp and skips JSON parsing completely
+ * when the server payload has not changed since the previous poll.
+ */
 class StudioApi(private val baseUrl: () -> String) {
 
+    @Volatile
+    private var lastRawState: String? = null
+
+    @Volatile
+    private var lastParsedState: StudioState? = null
+
+    fun invalidateCache() {
+        lastRawState = null
+        lastParsedState = null
+    }
+
+    /** Returns the latest [StudioState], reusing the previous immutable instance if unchanged. */
     suspend fun state(): StudioState = withContext(Dispatchers.IO) {
-        StudioParser.parseState(request(method = "GET", path = "/api/state"))
+        val raw = request(method = "GET", path = "/api/state")
+        val prevRaw = lastRawState
+        val prevParsed = lastParsedState
+        if (raw == prevRaw && prevParsed != null) {
+            return@withContext prevParsed
+        }
+        val parsed = StudioParser.parseState(raw)
+        lastRawState = raw
+        lastParsedState = parsed
+        parsed
     }
 
     suspend fun addToQueue(url: String): String = withContext(Dispatchers.IO) {
@@ -35,31 +64,35 @@ class StudioApi(private val baseUrl: () -> String) {
     }
 
     private fun request(method: String, path: String, body: String? = null): String {
-        val url = URL(baseUrl().trimEnd('/') + path)
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 6_000
-            readTimeout = 12_000
-            useCaches = false
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Cache-Control", "no-store")
+        val url = baseUrl().trimEnd('/') + path
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-store")
+        if (method == "POST") {
+            reqBuilder.post((body ?: "{}").toRequestBody(JSON_MEDIA_TYPE))
+        } else {
+            reqBuilder.get()
         }
-        try {
-            if (body != null) {
-                conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray()) }
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
+        SHARED_CLIENT.newCall(reqBuilder.build()).execute().use { resp ->
+            val text = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
                 val msg = runCatching { JSONObject(text).optString("error") }.getOrNull()
-                throw IllegalStateException(msg?.takeIf { it.isNotBlank() } ?: "HTTP $code")
+                throw IllegalStateException(msg?.takeIf { it.isNotBlank() } ?: "HTTP ${resp.code}")
             }
             return text
-        } finally {
-            conn.disconnect()
         }
+    }
+
+    companion object {
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        val SHARED_CLIENT: OkHttpClient = OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(4, 2, TimeUnit.MINUTES))
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
     }
 }

@@ -45,14 +45,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.anilbeesetti.nextplayer.studio.StudioUiState
+import dev.anilbeesetti.nextplayer.studio.download.DownloadSettings
 
 @Composable
 fun SettingsScreen(
     state: StudioUiState,
+    downloadSettings: DownloadSettings,
     contentPadding: PaddingValues,
     versionName: String,
     onSaveServer: (String) -> Unit,
     onPollChange: (Long) -> Unit,
+    onUpdateDownloadSettings: ((DownloadSettings) -> DownloadSettings) -> Unit,
     onOpenPlayerSettings: () -> Unit,
     onOpenLocalLibrary: () -> Unit,
 ) {
@@ -63,6 +66,12 @@ fun SettingsScreen(
     ) {
         item(key = "server") { ServerCard(state.serverUrl, onSaveServer) }
         item(key = "poll") { PollCard(state.pollMs, onPollChange) }
+        item(key = "downloader") {
+            AdmEngineSettingsCard(
+                settings = downloadSettings,
+                onUpdate = onUpdateDownloadSettings,
+            )
+        }
         item(key = "player") {
             GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
                 NavRow(
@@ -87,9 +96,13 @@ fun SettingsScreen(
                     StudioLogo(size = 52.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("Encoder Studio", color = StudioColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "v$versionName • powered by Next Player core",
+                            "Encoder Studio",
+                            color = StudioColors.TextPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "v$versionName • Next Player Core • ADM Turbo Downloader",
                             color = StudioColors.TextMuted,
                             style = MaterialTheme.typography.labelSmall,
                         )
@@ -112,7 +125,11 @@ private fun ServerCard(current: String, onSave: (String) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Studio server", color = StudioColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
-                Text("Web panel address (port 7000)", color = StudioColors.TextMuted, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "Web panel address (port 7000)",
+                    color = StudioColors.TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -131,10 +148,12 @@ private fun ServerCard(current: String, onSave: (String) -> Unit) {
                 textStyle = MonoStyle.copy(color = StudioColors.TextPrimary),
                 cursorBrush = SolidColor(StudioColors.Cyan),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    onSave(text)
-                    focus.clearFocus()
-                }),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        onSave(text)
+                        focus.clearFocus()
+                    },
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -165,7 +184,11 @@ private fun PollCard(current: Long, onChange: (Long) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Live refresh rate", color = StudioColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
-                Text("How often telemetry updates", color = StudioColors.TextMuted, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "Auto-relaxes when idle to save battery",
+                    color = StudioColors.TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -193,6 +216,11 @@ private fun NavRow(icon: ImageVector, brush: Brush, title: String, subtitle: Str
             Text(title, color = StudioColors.TextPrimary, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, color = StudioColors.TextMuted, style = MaterialTheme.typography.labelSmall)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = StudioColors.TextMuted, modifier = Modifier.size(22.dp))
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            null,
+            tint = StudioColors.TextMuted,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }

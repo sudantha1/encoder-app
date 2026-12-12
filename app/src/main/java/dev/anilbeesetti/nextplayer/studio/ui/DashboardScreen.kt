@@ -2,7 +2,6 @@ package dev.anilbeesetti.nextplayer.studio.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -73,6 +71,9 @@ import dev.anilbeesetti.nextplayer.studio.LiveState
 import dev.anilbeesetti.nextplayer.studio.QueueItem
 import dev.anilbeesetti.nextplayer.studio.StudioUiState
 
+private val DownloadBarBrush = Brush.horizontalGradient(listOf(StudioColors.Cyan, StudioColors.Indigo))
+private val SplitBarBrush = Brush.horizontalGradient(listOf(StudioColors.Amber, StudioColors.Pink))
+
 @Composable
 fun DashboardScreen(
     state: StudioUiState,
@@ -96,11 +97,11 @@ fun DashboardScreen(
         item(key = "stats", contentType = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile(Icons.Rounded.Bolt, "${"%.1f".format(live.totalFps)}", "TOTAL FPS", StudioColors.Cyan)
-                StatTile(Icons.Rounded.Memory, "${live.activeWorkers}", "ACTIVE WORKERS", StudioColors.Violet)
+                StatTile(Icons.Rounded.Memory, "${live.activeWorkers}", "ACTIVE", StudioColors.Violet)
                 StatTile(
                     Icons.Rounded.ViewModule,
                     "${live.doneChunks}/${live.totalChunks}",
-                    "CHUNKS DONE",
+                    "CHUNKS",
                     StudioColors.Emerald,
                 )
             }
@@ -146,7 +147,6 @@ fun DashboardScreen(
                 item = item,
                 deleting = state.busyAction == "dq${item.id}",
                 onDelete = { onDeleteQueue(item.id) },
-                modifier = Modifier.animateItem(),
             )
         }
     }
@@ -156,7 +156,7 @@ fun DashboardScreen(
 private fun HeroCard(live: LiveState, loaded: Boolean) {
     GlassCard(Modifier.fillMaxWidth(), highlight = live.mainRunning) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(progress = live.overallProgress, modifier = Modifier.size(118.dp)) {
+            ProgressRing(progress = live.overallProgress, modifier = Modifier.size(114.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "${(live.overallProgress * 100).toInt()}%",
@@ -187,8 +187,8 @@ private fun HeroCard(live: LiveState, loaded: Boolean) {
                     AnimatedContent(
                         targetState = live.currentFilename,
                         transitionSpec = {
-                            (fadeIn(tween(350)) + slideInVertically { it / 3 }) togetherWith
-                                (fadeOut(tween(200)) + slideOutVertically { -it / 3 })
+                            (fadeIn(tween(300)) + slideInVertically { it / 3 }) togetherWith
+                                (fadeOut(tween(180)) + slideOutVertically { -it / 3 })
                         },
                         label = "filename",
                     ) { name ->
@@ -203,7 +203,7 @@ private fun HeroCard(live: LiveState, loaded: Boolean) {
                     Spacer(Modifier.height(6.dp))
                     AnimatedContent(
                         targetState = live.phase,
-                        transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(150)) },
+                        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(140)) },
                         label = "phase",
                     ) { phase ->
                         Text(
@@ -259,7 +259,11 @@ private fun AddUrlCard(busy: Boolean, onAddUrl: (String) -> Unit) {
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f).padding(vertical = 16.dp)) {
                 if (url.isEmpty()) {
-                    Text("Paste direct video URL…", color = StudioColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Paste direct video URL…",
+                        color = StudioColors.TextMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
                 BasicTextField(
                     value = url,
@@ -272,14 +276,12 @@ private fun AddUrlCard(busy: Boolean, onAddUrl: (String) -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            AnimatedContent(targetState = url.isEmpty(), label = "pasteClear") { empty ->
-                if (empty) {
-                    IconChipButton(Icons.Rounded.ContentPaste, "Paste", background = Color.Transparent) {
-                        clipboard.getText()?.text?.let { url = it.trim() }
-                    }
-                } else {
-                    IconChipButton(Icons.Rounded.Close, "Clear", background = Color.Transparent) { url = "" }
+            if (url.isEmpty()) {
+                IconChipButton(Icons.Rounded.ContentPaste, "Paste", background = Color.Transparent) {
+                    clipboard.getText()?.text?.let { url = it.trim() }
                 }
+            } else {
+                IconChipButton(Icons.Rounded.Close, "Clear", background = Color.Transparent) { url = "" }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -345,9 +347,9 @@ private fun PipelineCard(live: LiveState) {
     GlassCard(Modifier.fillMaxWidth()) {
         SectionTitle("Pipeline")
         Spacer(Modifier.height(16.dp))
-        AnimatedBar("Download", live.dlPct, live.dlSpeed, Brush.horizontalGradient(listOf(StudioColors.Cyan, StudioColors.Indigo)))
+        AnimatedBar("Download", live.dlPct, live.dlSpeed, DownloadBarBrush)
         Spacer(Modifier.height(14.dp))
-        AnimatedBar("Split", live.splitPct, "40 parts", Brush.horizontalGradient(listOf(StudioColors.Amber, StudioColors.Pink)))
+        AnimatedBar("Split", live.splitPct, "40 parts", SplitBarBrush)
         Spacer(Modifier.height(14.dp))
         AnimatedBar("Encode", live.encPct, "${"%.0f".format(live.totalFps)} fps", StudioColors.BrandHorizontal)
         Spacer(Modifier.height(14.dp))
@@ -358,31 +360,15 @@ private fun PipelineCard(live: LiveState) {
 @Composable
 private fun ChunkGridCard(live: LiveState) {
     GlassCard(Modifier.fillMaxWidth()) {
-        SectionTitle("Chunk matrix", trailing = { Pill("${live.doneChunks}/${live.totalChunks}", StudioColors.Emerald) })
+        SectionTitle(
+            "Chunk matrix",
+            trailing = { Pill("${live.doneChunks}/${live.totalChunks}", StudioColors.Emerald) },
+        )
         Spacer(Modifier.height(14.dp))
-        val chunks = live.chunks
-        val total = if (chunks.isEmpty()) live.totalChunks else chunks.size
-        val columns = 8
-        val rows = (total + columns - 1) / columns
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(rows) { r ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(columns) { c ->
-                        val idx = r * columns + c
-                        val chunk = chunks.getOrNull(idx)
-                        if (idx < total) {
-                            ChunkCell(
-                                status = chunk?.status ?: "idle",
-                                pct = chunk?.pct ?: 0f,
-                                modifier = Modifier.weight(1f).aspectRatio(1.35f),
-                            )
-                        } else {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
+        ChunkMatrixCanvas(
+            chunks = live.chunks,
+            totalChunks = live.totalChunks,
+        )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Legend(StudioColors.Emerald, "Done")
@@ -404,7 +390,7 @@ private fun Legend(color: Color, label: String) {
 
 @Composable
 private fun AccountsCard(live: LiveState) {
-    GlassCard(Modifier.fillMaxWidth().animateContentSize()) {
+    GlassCard(Modifier.fillMaxWidth()) {
         SectionTitle("Worker accounts", trailing = { Icon(Icons.Rounded.Groups, null, tint = StudioColors.TextMuted) })
         Spacer(Modifier.height(12.dp))
         live.accounts.forEachIndexed { i, acc ->
@@ -421,7 +407,11 @@ private fun AccountsCard(live: LiveState) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(acc.id, color = StudioColors.TextPrimary, style = MaterialTheme.typography.labelLarge)
-                    Text(acc.status, color = StudioColors.TextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "${acc.status} • ${acc.done} done",
+                        color = StudioColors.TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
                 Pill("${acc.active} active", if (acc.active > 0) StudioColors.Violet else StudioColors.TextMuted)
             }

@@ -3,7 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission
         android:name="com.android.launcher.permission.INSTALL_SHORTCUT"
@@ -41,6 +45,7 @@
             android:name=".studio.StudioActivity"
             android:banner="@drawable/tv_banner"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.EncoderStudio.Splash"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -58,6 +63,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".crash.CrashActivity" />
+
+        <service
+            android:name=".studio.download.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

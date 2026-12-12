@@ -1,15 +1,17 @@
 package dev.anilbeesetti.nextplayer.studio
 
+import android.Manifest
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
-import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.view.View
 import android.view.animation.AnticipateInterpolator
 import android.view.animation.PathInterpolator
@@ -18,32 +20,57 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.animation.doOnEnd
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.anilbeesetti.nextplayer.BuildConfig
 import dev.anilbeesetti.nextplayer.MainActivity
 import dev.anilbeesetti.nextplayer.feature.player.PlayerActivity
+import dev.anilbeesetti.nextplayer.studio.download.DownloadEngine
+import dev.anilbeesetti.nextplayer.studio.download.DownloadStatus
+import dev.anilbeesetti.nextplayer.studio.download.DownloadTask
 import dev.anilbeesetti.nextplayer.studio.ui.StudioActions
 import dev.anilbeesetti.nextplayer.studio.ui.StudioApp
+import dev.anilbeesetti.nextplayer.studio.ui.StudioTab
 import dev.anilbeesetti.nextplayer.studio.ui.StudioTheme
 
 /**
- * Launcher activity: Encoder Studio dashboard. Playback is delegated to Next Player's
- * [PlayerActivity] (Media3 ExoPlayer + FFmpeg extension core), so every player option and
- * setting from Next Player is available unchanged.
+ * Launcher activity: Encoder Studio dashboard + in-built ADM-style multi-threaded downloader.
+ * Video playback (both online streams and offline downloaded files) is handled by Next Player's
+ * [PlayerActivity] (Media3 ExoPlayer + FFmpeg extension core).
  */
 class StudioActivity : ComponentActivity() {
 
     private val viewModel: StudioViewModel by viewModels()
+    private lateinit var downloadEngine: DownloadEngine
+
+    private var requestedTab by mutableStateOf<Int?>(null)
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* Engine runs either way; granting enables live progress & Pause/Resume shade notifications. */ }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeTabExtra(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        downloadEngine = DownloadEngine.getInstance(applicationContext)
+        if (savedInstanceState == null) {
+            consumeTabExtra(intent)
+        }
 
         splash.setOnExitAnimationListener { provider ->
             val icon: View? = runCatching { provider.iconView }.getOrNull()
@@ -53,13 +80,13 @@ class StudioActivity : ComponentActivity() {
                 val anims = buildList {
                     if (icon != null) {
                         add(
-                            ObjectAnimator.ofFloat(icon, View.SCALE_X, 1f, 1.35f, 0.0f).apply {
-                                interpolator = AnticipateInterpolator(1.2f)
+                            ObjectAnimator.ofFloat(icon, View.SCALE_X, 1f, 1.32f, 0.0f).apply {
+                                interpolator = AnticipateInterpolator(1.15f)
                             },
                         )
                         add(
-                            ObjectAnimator.ofFloat(icon, View.SCALE_Y, 1f, 1.35f, 0.0f).apply {
-                                interpolator = AnticipateInterpolator(1.2f)
+                            ObjectAnimator.ofFloat(icon, View.SCALE_Y, 1f, 1.32f, 0.0f).apply {
+                                interpolator = AnticipateInterpolator(1.15f)
                             },
                         )
                     }
@@ -70,7 +97,7 @@ class StudioActivity : ComponentActivity() {
                     )
                 }
                 playTogether(anims)
-                duration = 420L
+                duration = 360L
                 doOnEnd { provider.remove() }
                 start()
             }
@@ -84,6 +111,9 @@ class StudioActivity : ComponentActivity() {
         setContent {
             StudioTheme {
                 val state by viewModel.state.collectAsStateWithLifecycle()
+                val downloadTasks by downloadEngine.tasks.collectAsStateWithLifecycle()
+                val downloadSettings by downloadEngine.settings.collectAsStateWithLifecycle()
+
                 val actions = remember {
                     StudioActions(
                         onAddUrl = viewModel::addToQueue,
@@ -91,9 +121,17 @@ class StudioActivity : ComponentActivity() {
                         onStop = viewModel::stopCluster,
                         onWipe = viewModel::wipeTraces,
                         onDeleteQueue = viewModel::deleteQueueItem,
-                        onPlay = ::playVideo,
+                        onPlayRemoteOrDownloaded = ::playVideoOrOffline,
                         onCopy = ::copyLink,
-                        onDownload = ::download,
+                        onEnqueueDownload = ::enqueueVideoDownload,
+                        onAddDirectDownload = ::enqueueDirectUrlDownload,
+                        onPauseDownload = downloadEngine::pause,
+                        onResumeDownload = downloadEngine::resume,
+                        onPauseAllDownloads = downloadEngine::pauseAll,
+                        onResumeAllDownloads = downloadEngine::resumeAll,
+                        onRemoveDownload = downloadEngine::remove,
+                        onPlayDownloadedTask = ::playDownloadedTask,
+                        onUpdateDownloadSettings = downloadEngine::updateSettings,
                         onDeleteVideo = { viewModel.deleteVideo(it.id) },
                         onSaveServer = viewModel::updateServer,
                         onPollChange = viewModel::updatePollMs,
@@ -103,6 +141,10 @@ class StudioActivity : ComponentActivity() {
                 }
                 StudioApp(
                     state = state,
+                    downloadTasks = downloadTasks,
+                    downloadSettings = downloadSettings,
+                    requestedTab = requestedTab,
+                    onConsumedRequestedTab = { requestedTab = null },
                     messages = viewModel.messages,
                     versionName = BuildConfig.VERSION_NAME,
                     actions = actions,
@@ -121,14 +163,111 @@ class StudioActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /** Hands the stream to the built-in Next Player engine. */
-    private fun playVideo(video: VideoItem) {
+    private fun consumeTabExtra(intent: Intent?) {
+        if (intent?.hasExtra(EXTRA_OPEN_TAB) == true) {
+            requestedTab = intent.getIntExtra(EXTRA_OPEN_TAB, StudioTab.DASHBOARD.ordinal)
+            intent.removeExtra(EXTRA_OPEN_TAB)
+        }
+    }
+
+    private fun ensureNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
+
+    /** Plays local offline file in Next Player if already downloaded, otherwise streams directly. */
+    private fun playVideoOrOffline(video: VideoItem, downloadTask: DownloadTask?) {
+        if (downloadTask?.status == DownloadStatus.COMPLETED && downloadTask.contentUri.isNotBlank()) {
+            playUriInNextPlayer(
+                uri = downloadTask.contentUri.toUri(),
+                title = downloadTask.filename,
+                grantReadPermission = true,
+            )
+        } else {
+            playUriInNextPlayer(
+                uri = video.streamUrl.toUri(),
+                title = video.filename,
+                grantReadPermission = false,
+            )
+        }
+    }
+
+    private fun playDownloadedTask(task: DownloadTask) {
+        if (task.contentUri.isBlank()) {
+            Toast.makeText(this, "File not found on storage", Toast.LENGTH_SHORT).show()
+            return
+        }
+        playUriInNextPlayer(
+            uri = task.contentUri.toUri(),
+            title = task.filename,
+            grantReadPermission = true,
+        )
+    }
+
+    private fun playUriInNextPlayer(uri: Uri, title: String, grantReadPermission: Boolean) {
+        if (grantReadPermission) {
+            runCatching {
+                grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
         val intent = Intent(this, PlayerActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            setDataAndType(video.streamUrl.toUri(), "video/mp4")
-            putExtra("title", video.filename)
+            setDataAndType(uri, "video/*")
+            putExtra("title", title)
+            if (grantReadPermission) {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         }
         startActivity(intent)
+    }
+
+    private fun enqueueVideoDownload(video: VideoItem) {
+        ensureNotificationPermissionIfNeeded()
+        when (downloadEngine.enqueue(url = video.streamUrl, suggestedFilename = video.filename)) {
+            is DownloadEngine.EnqueueResult.Enqueued -> {
+                Toast.makeText(this, "Added to in-built downloader", Toast.LENGTH_SHORT).show()
+                requestedTab = StudioTab.DOWNLOADS.ordinal
+            }
+            is DownloadEngine.EnqueueResult.Resumed -> {
+                Toast.makeText(this, "Download resumed", Toast.LENGTH_SHORT).show()
+                requestedTab = StudioTab.DOWNLOADS.ordinal
+            }
+            is DownloadEngine.EnqueueResult.AlreadyActive -> {
+                requestedTab = StudioTab.DOWNLOADS.ordinal
+            }
+            is DownloadEngine.EnqueueResult.AlreadyCompleted -> {
+                Toast.makeText(this, "Already downloaded — ready to play offline!", Toast.LENGTH_SHORT).show()
+                requestedTab = StudioTab.DOWNLOADS.ordinal
+            }
+            DownloadEngine.EnqueueResult.InvalidUrl -> {
+                Toast.makeText(this, "Invalid video URL", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun enqueueDirectUrlDownload(url: String) {
+        ensureNotificationPermissionIfNeeded()
+        when (val res = downloadEngine.enqueue(url = url)) {
+            is DownloadEngine.EnqueueResult.Enqueued -> {
+                Toast.makeText(this, "Queued: ${res.task.filename}", Toast.LENGTH_SHORT).show()
+            }
+            is DownloadEngine.EnqueueResult.Resumed -> {
+                Toast.makeText(this, "Resumed: ${res.task.filename}", Toast.LENGTH_SHORT).show()
+            }
+            is DownloadEngine.EnqueueResult.AlreadyActive -> {
+                Toast.makeText(this, "Already downloading", Toast.LENGTH_SHORT).show()
+            }
+            is DownloadEngine.EnqueueResult.AlreadyCompleted -> {
+                Toast.makeText(this, "Already completed", Toast.LENGTH_SHORT).show()
+            }
+            DownloadEngine.EnqueueResult.InvalidUrl -> {
+                Toast.makeText(this, "Please paste a valid URL", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun openNextPlayer(openSettings: Boolean) {
@@ -144,23 +283,8 @@ class StudioActivity : ComponentActivity() {
         Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show()
     }
 
-    private fun download(video: VideoItem) {
-        try {
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val name = video.filename.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            val request = DownloadManager.Request(video.streamUrl.toUri())
-                .setTitle(name)
-                .setDescription("Encoder Studio")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-            dm.enqueue(request)
-            Toast.makeText(this, "Downloading $name", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            runCatching {
-                startActivity(Intent(Intent.ACTION_VIEW, video.streamUrl.toUri()))
-            }.onFailure {
-                Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
+    companion object {
+        const val EXTRA_OPEN_TAB = "encoder_studio.open_tab"
+        val TAB_DOWNLOADS: Int = StudioTab.DOWNLOADS.ordinal
     }
 }

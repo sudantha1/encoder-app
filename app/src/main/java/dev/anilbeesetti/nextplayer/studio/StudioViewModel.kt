@@ -2,6 +2,7 @@ package dev.anilbeesetti.nextplayer.studio
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -44,13 +45,22 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     private var pollJob: Job? = null
 
-    /** Polling only runs while the UI is visible (started from the activity's lifecycle). */
+    @Volatile
+    private var fastPollUntilElapsedMs: Long = 0L
+
+    /**
+     * Adaptive polling:
+     * - Runs ONLY while the activity is started (0 background battery drain).
+     * - Polls at [StudioUiState.pollMs] when the cluster is actively encoding, has pending queue jobs,
+     *   or right after a user action.
+     * - Automatically relaxes to 5 seconds when the cluster is idle on standby, and 6 seconds when offline.
+     */
     fun startPolling() {
         if (pollJob?.isActive == true) return
         pollJob = viewModelScope.launch {
             while (isActive) {
                 refreshOnce()
-                delay(_state.value.pollMs)
+                delay(computeNextDelayMs())
             }
         }
     }
@@ -60,25 +70,48 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         pollJob = null
     }
 
+    private fun computeNextDelayMs(): Long {
+        val current = _state.value
+        if (current.connection == ConnectionStatus.OFFLINE) {
+            return maxOf(current.pollMs, 6_000L)
+        }
+        val live = current.data.live
+        val hasActiveWork = live.mainRunning ||
+            live.activeWorkers > 0 ||
+            !live.phase.equals("IDLE", ignoreCase = true) ||
+            current.data.queue.any { it.status == "processing" || it.status == "pending" } ||
+            SystemClock.elapsedRealtime() < fastPollUntilElapsedMs
+        return if (hasActiveWork) current.pollMs else maxOf(current.pollMs, 4_500L)
+    }
+
     private suspend fun refreshOnce() {
         try {
             val data = api.state()
-            _state.update {
-                it.copy(
-                    data = data,
-                    connection = ConnectionStatus.ONLINE,
-                    lastError = null,
-                    hasLoadedOnce = true,
-                )
+            _state.update { prev ->
+                if (prev.data === data && prev.connection == ConnectionStatus.ONLINE && prev.hasLoadedOnce) {
+                    prev
+                } else {
+                    prev.copy(
+                        data = data,
+                        connection = ConnectionStatus.ONLINE,
+                        lastError = null,
+                        hasLoadedOnce = true,
+                    )
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update {
-                it.copy(
-                    connection = ConnectionStatus.OFFLINE,
-                    lastError = e.message ?: e.javaClass.simpleName,
-                )
+            val msg = e.message ?: e.javaClass.simpleName
+            _state.update { prev ->
+                if (prev.connection == ConnectionStatus.OFFLINE && prev.lastError == msg) {
+                    prev
+                } else {
+                    prev.copy(
+                        connection = ConnectionStatus.OFFLINE,
+                        lastError = msg,
+                    )
+                }
             }
         }
     }
@@ -106,6 +139,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             if (it.startsWith("http://") || it.startsWith("https://")) it else "http://$it"
         }
         prefs.serverUrl = clean
+        api.invalidateCache()
         _state.update {
             it.copy(serverUrl = clean, connection = ConnectionStatus.CONNECTING, lastError = null)
         }
@@ -128,9 +162,11 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     private fun <T> action(key: String, success: (T) -> String, block: suspend () -> T) {
         if (_state.value.busyAction == key) return
         viewModelScope.launch {
+            fastPollUntilElapsedMs = SystemClock.elapsedRealtime() + 15_000L
             _state.update { it.copy(busyAction = key) }
             try {
                 val result = block()
+                api.invalidateCache()
                 _messages.tryEmit(success(result))
                 refreshOnce()
             } catch (e: CancellationException) {
