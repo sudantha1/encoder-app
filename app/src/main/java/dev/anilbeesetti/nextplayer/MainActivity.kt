@@ -54,9 +54,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -83,7 +86,7 @@ import dev.anilbeesetti.nextplayer.navigation.openPlaylist
 import dev.anilbeesetti.nextplayer.navigation.playlistNavGraph
 import dev.anilbeesetti.nextplayer.navigation.rememberTopLevelNavState
 import dev.anilbeesetti.nextplayer.navigation.settingsNavGraph
-import dev.anilbeesetti.nextplayer.settings.navigation.navigateToSettings
+import dev.anilbeesetti.nextplayer.settings.navigation.SettingsRoute
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -100,14 +103,14 @@ class MainActivity : FragmentActivity() {
     private val viewModel: MainViewModel by viewModel()
 
     private var pendingPlaylistId by mutableStateOf<Long?>(value = null)
-    private var pendingOpenSettings by mutableStateOf(value = false)
+    private var settingsOnlyMode by mutableStateOf(value = false)
     private var darkSystemBars = false
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingPlaylistId = PlaylistShortcut.playlistId(intent = intent)
-        pendingOpenSettings = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)
+        settingsOnlyMode = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)
     }
 
     @OptIn(ExperimentalPermissionsApi::class)
@@ -115,7 +118,9 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             pendingPlaylistId = PlaylistShortcut.playlistId(intent = intent)
-            pendingOpenSettings = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)
+            settingsOnlyMode = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)
+        } else {
+            settingsOnlyMode = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)
         }
         systemService.initialize(activity = this@MainActivity)
         mediaOperationsService.initialize(activity = this@MainActivity)
@@ -159,21 +164,38 @@ class MainActivity : FragmentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
+                    if (settingsOnlyMode) {
+                        val settingsBackStack = rememberNavBackStack(SettingsRoute)
+                        val settingsProvider = entryProvider {
+                            settingsNavGraph(
+                                backStack = settingsBackStack,
+                                onExitSettings = { finish() },
+                            )
+                        }
+                        NavDisplay(
+                            backStack = settingsBackStack,
+                            entryDecorators = listOf(
+                                rememberSaveableStateHolderNavEntryDecorator(),
+                                rememberViewModelStoreNavEntryDecorator(),
+                            ),
+                            entryProvider = settingsProvider,
+                            onBack = {
+                                if (settingsBackStack.size > 1) {
+                                    settingsBackStack.removeLastOrNull()
+                                } else {
+                                    finish()
+                                }
+                            },
+                        )
+                        return@Surface
+                    }
+
                     val navState = rememberTopLevelNavState()
 
                     LaunchedEffect(key1 = pendingPlaylistId) {
                         pendingPlaylistId?.let { playlistId ->
                             navState.openPlaylist(playlistId = playlistId)
                             pendingPlaylistId = null
-                        }
-                    }
-
-                    // Encoder Studio deep link: jump straight into Next Player settings.
-                    LaunchedEffect(key1 = pendingOpenSettings) {
-                        if (pendingOpenSettings) {
-                            navState.switchTo(TopLevelDestination.MORE.route)
-                            navState.currentStack.navigateToSettings()
-                            pendingOpenSettings = false
                         }
                     }
 

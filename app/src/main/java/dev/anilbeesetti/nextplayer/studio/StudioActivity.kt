@@ -58,6 +58,14 @@ class StudioActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { /* Engine runs either way; granting enables live progress & Pause/Resume shade notifications. */ }
 
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            downloadEngine.syncWithDownloadFolder()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -70,6 +78,8 @@ class StudioActivity : ComponentActivity() {
         downloadEngine = DownloadEngine.getInstance(applicationContext)
         if (savedInstanceState == null) {
             consumeTabExtra(intent)
+            downloadEngine.syncWithDownloadFolder()
+            requestMediaSyncPermissionOnceIfNeeded()
         }
 
         splash.setOnExitAnimationListener { provider ->
@@ -177,6 +187,20 @@ class StudioActivity : ComponentActivity() {
         ) {
             runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
+    }
+
+    /** Asks once on first launch for video-media read access so external files/renames in Download/EncoderStudio sync too. */
+    private fun requestMediaSyncPermissionOnceIfNeeded() {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED) return
+        val sp = getSharedPreferences("encoder_studio", Context.MODE_PRIVATE)
+        if (sp.getBoolean("asked_media_sync_perm", false)) return
+        sp.edit().putBoolean("asked_media_sync_perm", true).apply()
+        runCatching { mediaPermissionLauncher.launch(perm) }
     }
 
     /** Plays local offline file in Next Player if already downloaded, otherwise streams directly. */

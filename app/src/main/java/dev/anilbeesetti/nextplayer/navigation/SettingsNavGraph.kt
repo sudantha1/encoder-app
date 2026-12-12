@@ -28,9 +28,18 @@ import dev.anilbeesetti.nextplayer.settings.navigation.settingsEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.subtitlePreferencesEntry
 import dev.anilbeesetti.nextplayer.settings.navigation.thumbnailPreferencesEntry
 
-fun EntryProviderScope<NavKey>.settingsNavGraph(backStack: NavBackStack<NavKey>) {
+fun EntryProviderScope<NavKey>.settingsNavGraph(
+    backStack: NavBackStack<NavKey>,
+    onExitSettings: (() -> Unit)? = null,
+) {
     settingsEntry(
-        onNavigateUp = { backStack.removeLastIfNotRoot() },
+        onNavigateUp = {
+            if (onExitSettings != null) {
+                onExitSettings()
+            } else {
+                backStack.removeLastIfNotRoot()
+            }
+        },
         onItemClick = { setting ->
             when (setting) {
                 Setting.APPEARANCE -> backStack.navigateToAppearancePreferences()

@@ -1,5 +1,6 @@
 package dev.anilbeesetti.nextplayer.studio.download
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -18,6 +19,15 @@ internal data class OpenedTarget(
     val contentUri: String,
     val filePath: String,
     val displayPath: String,
+)
+
+internal data class ScannedDownloadFile(
+    val contentUri: String,
+    val filePath: String,
+    val filename: String,
+    val displayPath: String,
+    val sizeBytes: Long,
+    val modifiedAtMs: Long,
 )
 
 /**
@@ -275,11 +285,165 @@ internal class DownloadStorage(private val context: Context) {
         return false
     }
 
+    /**
+     * Scans the EncoderStudio downloads folder once on app startup across:
+     * 1. MediaStore.Downloads (API 29+) — always visible for app-owned files, detects external renames & deletes.
+     * 2. MediaStore.Video (API 29+) — discovers videos added/renamed by external file managers when media permission is granted.
+     * 3. Direct filesystem directories (`/storage/emulated/0/Download/EncoderStudio` + app fallback dir).
+     */
+    fun scanDownloadFolder(): List<ScannedDownloadFile> {
+        val byName = LinkedHashMap<String, ScannedDownloadFile>()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            queryMediaStoreCollection(MediaStore.Downloads.EXTERNAL_CONTENT_URI, byName)
+            queryMediaStoreCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, byName)
+        }
+
+        val candidateDirs = listOfNotNull(
+            runCatching {
+                File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    DownloadSettings.SUBFOLDER,
+                )
+            }.getOrNull(),
+            runCatching {
+                File(
+                    context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+                    DownloadSettings.SUBFOLDER,
+                )
+            }.getOrNull(),
+        ).distinctBy { it.absolutePath }
+
+        for (dir in candidateDirs) {
+            if (!dir.exists() || !dir.isDirectory) continue
+            val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            for (file in children) {
+                if (!file.isFile || file.length() <= 0L) continue
+                if (!isVideoFile(file.name)) continue
+                val key = file.name.lowercase()
+                val existing = byName[key]
+                if (existing != null) {
+                    if (existing.filePath.isBlank()) {
+                        byName[key] = existing.copy(filePath = file.absolutePath)
+                    }
+                } else {
+                    byName[key] = ScannedDownloadFile(
+                        contentUri = fileToPlayableUri(file).toString(),
+                        filePath = file.absolutePath,
+                        filename = file.name,
+                        displayPath = file.absolutePath,
+                        sizeBytes = file.length(),
+                        modifiedAtMs = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    )
+                }
+            }
+        }
+
+        return byName.values.sortedByDescending { it.modifiedAtMs }
+    }
+
+    /** Queries a specific MediaStore URI directly in case a file was renamed outside standard RELATIVE_PATH formatting. */
+    fun querySingleMediaStoreUri(contentUri: String): ScannedDownloadFile? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !contentUri.startsWith("content://media/")) {
+            return null
+        }
+        val uri = contentUri.toUri()
+        val projection = arrayOf(
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.IS_PENDING,
+        )
+        return runCatching {
+            context.contentResolver.query(uri, projection, null, null, null)?.use { c ->
+                if (!c.moveToFirst()) return@use null
+                val pending = c.getInt(c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_PENDING))
+                if (pending != 0) return@use null
+                val name = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME))
+                    ?.takeIf { it.isNotBlank() } ?: return@use null
+                val relPath = c.getString(c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)).orEmpty()
+                if (!relPath.contains(DownloadSettings.SUBFOLDER, ignoreCase = true)) return@use null
+                val size = c.getLong(c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE))
+                if (size <= 0L) return@use null
+                val modSec = c.getLong(c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED))
+                ScannedDownloadFile(
+                    contentUri = contentUri,
+                    filePath = "",
+                    filename = name,
+                    displayPath = "${DownloadSettings.DEFAULT_FOLDER_DISPLAY}/$name",
+                    sizeBytes = size,
+                    modifiedAtMs = if (modSec > 0L) modSec * 1000L else System.currentTimeMillis(),
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun queryMediaStoreCollection(
+        collectionUri: Uri,
+        outByName: LinkedHashMap<String, ScannedDownloadFile>,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.IS_PENDING,
+        )
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
+        val args = arrayOf("%${DownloadSettings.SUBFOLDER}%")
+        val sortOrder = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+
+        runCatching {
+            context.contentResolver.query(collectionUri, projection, selection, args, sortOrder)?.use { c ->
+                val idIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                val modIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                val relIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
+
+                while (c.moveToNext()) {
+                    val relPath = c.getString(relIdx).orEmpty()
+                    if (!relPath.contains(DownloadSettings.SUBFOLDER, ignoreCase = true)) continue
+                    val name = c.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: continue
+                    if (!isVideoFile(name)) continue
+                    val size = c.getLong(sizeIdx)
+                    if (size <= 0L) continue
+                    val id = c.getLong(idIdx)
+                    val modSec = c.getLong(modIdx)
+                    val itemUri = ContentUris.withAppendedId(collectionUri, id).toString()
+                    val key = name.lowercase()
+                    if (!outByName.containsKey(key)) {
+                        outByName[key] = ScannedDownloadFile(
+                            contentUri = itemUri,
+                            filePath = "",
+                            filename = name,
+                            displayPath = "${DownloadSettings.DEFAULT_FOLDER_DISPLAY}/$name",
+                            sizeBytes = size,
+                            modifiedAtMs = if (modSec > 0L) modSec * 1000L else System.currentTimeMillis(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun fileToPlayableUri(file: File): Uri = runCatching {
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }.getOrElse { Uri.fromFile(file) }
 
     companion object {
+        private val VIDEO_EXTENSIONS = setOf(
+            "mp4", "mkv", "webm", "mov", "avi", "m4v", "ts", "flv", "3gp", "wmv", "mpg", "mpeg",
+        )
+
+        fun isVideoFile(name: String): Boolean {
+            val ext = name.substringAfterLast('.', "").lowercase()
+            return ext in VIDEO_EXTENSIONS
+        }
+
         fun sanitizeFilename(raw: String): String {
             val cleaned = raw.trim()
                 .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_")

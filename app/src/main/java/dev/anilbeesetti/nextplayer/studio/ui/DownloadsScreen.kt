@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -108,6 +110,7 @@ fun DownloadsScreen(
     onPlayCompleted: (DownloadTask) -> Unit,
     onUpdateSettings: ((DownloadSettings) -> DownloadSettings) -> Unit,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
     var filterIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = All, 1 = Active, 2 = Completed
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAddUrl by rememberSaveable { mutableStateOf(false) }
@@ -123,7 +126,8 @@ fun DownloadsScreen(
     }
     val visibleTasks by remember {
         derivedStateOf {
-            when (filterIndex) {
+            val q = query.trim()
+            val byStatus = when (filterIndex) {
                 1 -> latestTasks.filter { it.status != DownloadStatus.COMPLETED }
                 2 -> latestTasks.filter { it.status == DownloadStatus.COMPLETED }
                 else -> {
@@ -135,6 +139,7 @@ fun DownloadsScreen(
                     ongoing + done
                 }
             }
+            if (q.isEmpty()) byStatus else byStatus.filter { it.filename.contains(q, ignoreCase = true) }
         }
     }
 
@@ -150,6 +155,14 @@ fun DownloadsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {
+        item(key = "search", contentType = "search") {
+            DownloadSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                count = visibleTasks.size,
+            )
+        }
+
         item(key = "header", contentType = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -240,6 +253,7 @@ fun DownloadsScreen(
             item(key = "empty", contentType = "empty") {
                 EmptyDownloadsCard(
                     filterIndex = filterIndex,
+                    hasQuery = query.isNotBlank(),
                     threads = settings.threadsPerDownload,
                     onOpenSettings = { showSettings = true },
                 )
@@ -836,8 +850,46 @@ private fun CompletedDownloadCard(
 }
 
 @Composable
+private fun DownloadSearchBar(query: String, onQueryChange: (String) -> Unit, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PillShape)
+            .background(StudioColors.Card.copy(alpha = 0.92f))
+            .border(1.dp, StudioColors.Stroke, PillShape)
+            .padding(start = 18.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = StudioColors.TextMuted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f).padding(vertical = 15.dp)) {
+            if (query.isEmpty()) {
+                Text(
+                    "Search downloaded videos…",
+                    color = StudioColors.TextMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = StudioColors.TextPrimary),
+                cursorBrush = SolidColor(StudioColors.Cyan),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        AnimatedVisibility(visible = query.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut()) {
+            IconChipButton(Icons.Rounded.Close, "Clear", background = Color.Transparent) { onQueryChange("") }
+        }
+        Pill("$count", StudioColors.Cyan, modifier = Modifier.padding(end = 4.dp))
+    }
+}
+
+@Composable
 private fun EmptyDownloadsCard(
     filterIndex: Int,
+    hasQuery: Boolean,
     threads: Int,
     onOpenSettings: () -> Unit,
 ) {
@@ -848,12 +900,17 @@ private fun EmptyDownloadsCard(
                 .padding(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircleIconBadge(Icons.Rounded.Download, StudioColors.Brand, size = 54.dp)
+            CircleIconBadge(
+                if (hasQuery) Icons.Rounded.Search else Icons.Rounded.Download,
+                StudioColors.Brand,
+                size = 54.dp,
+            )
             Spacer(Modifier.height(14.dp))
             Text(
-                when (filterIndex) {
-                    1 -> "No active downloads"
-                    2 -> "No completed downloads yet"
+                when {
+                    hasQuery -> "No matching downloads"
+                    filterIndex == 1 -> "No active downloads"
+                    filterIndex == 2 -> "No completed downloads yet"
                     else -> "In-built turbo downloader ready"
                 },
                 color = StudioColors.TextPrimary,
@@ -861,17 +918,23 @@ private fun EmptyDownloadsCard(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "Smart one-by-one queue • $threads parallel threads • Pause & Resume anytime.",
+                if (hasQuery) {
+                    "Try another keyword."
+                } else {
+                    "Smart one-by-one queue • $threads parallel threads • Pause & Resume anytime."
+                },
                 color = StudioColors.TextMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Spacer(Modifier.height(14.dp))
-            GhostButton(
-                text = "Configure engine ($threads threads)",
-                icon = Icons.Rounded.Tune,
-                tint = StudioColors.Cyan,
-                onClick = onOpenSettings,
-            )
+            if (!hasQuery) {
+                Spacer(Modifier.height(14.dp))
+                GhostButton(
+                    text = "Configure engine ($threads threads)",
+                    icon = Icons.Rounded.Tune,
+                    tint = StudioColors.Cyan,
+                    onClick = onOpenSettings,
+                )
+            }
         }
     }
 }

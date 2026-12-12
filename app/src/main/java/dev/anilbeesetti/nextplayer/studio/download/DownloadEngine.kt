@@ -65,6 +65,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
 
     private val activeRunners = ConcurrentHashMap<String, ActiveRunner>()
     private val scheduleLock = Any()
+    private val syncInFlight = AtomicBoolean(false)
 
     @Volatile
     private var tickerJob: Job? = null
@@ -83,6 +84,7 @@ class DownloadEngine private constructor(private val appContext: Context) {
 
     init {
         registerNetworkAutoResume()
+        syncWithDownloadFolder()
         if (_tasks.value.any { it.status == DownloadStatus.QUEUED }) {
             DownloadService.ensureStarted(appContext)
             scheduleNext()
@@ -240,6 +242,110 @@ class DownloadEngine private constructor(private val appContext: Context) {
     }
 
     fun taskForUrl(url: String): DownloadTask? = _tasks.value.firstOrNull { it.url == url }
+
+    /**
+     * One-shot sync of completed downloads with `/storage/emulated/0/Download/EncoderStudio`.
+     * - Detects videos already present in the folder (or copied in externally) and adds them.
+     * - Detects renamed files and updates their filename / displayPath / size in place.
+     * - Detects deleted files and removes their stale COMPLETED entries from the Downloads tab.
+     * Active, queued, paused, and failed tasks are never disturbed.
+     */
+    fun syncWithDownloadFolder() {
+        if (!syncInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                val scannedList = storage.scanDownloadFolder().toMutableList()
+                // Also resolve any existing COMPLETED MediaStore URI directly in case of vendor-specific paths.
+                val existingSnapshot = _tasks.value
+                val knownUris = scannedList.mapTo(HashSet()) { it.contentUri }
+                for (task in existingSnapshot) {
+                    if (task.status == DownloadStatus.COMPLETED &&
+                        task.contentUri.startsWith("content://media/") &&
+                        task.contentUri !in knownUris
+                    ) {
+                        storage.querySingleMediaStoreUri(task.contentUri)?.let { single ->
+                            scannedList.add(single)
+                            knownUris.add(single.contentUri)
+                        }
+                    }
+                }
+
+                synchronized(scheduleLock) {
+                    val current = _tasks.value
+                    val activeTasks = current.filter { it.status != DownloadStatus.COMPLETED }
+                    val completedTasks = current.filter { it.status == DownloadStatus.COMPLETED }
+
+                    val reservedUris = activeTasks.mapNotNull { it.contentUri.takeIf(String::isNotBlank) }.toSet()
+                    val reservedPaths = activeTasks.mapNotNull { it.filePath.takeIf(String::isNotBlank) }.toSet()
+                    val reservedNames = activeTasks.map { it.filename.lowercase() }.toSet()
+
+                    val remainingScanned = scannedList.toMutableList()
+                    val reconciledCompleted = mutableListOf<DownloadTask>()
+
+                    for (task in completedTasks) {
+                        val exactIdx = remainingScanned.indexOfFirst { s ->
+                            (task.contentUri.isNotBlank() && s.contentUri == task.contentUri) ||
+                                (task.filePath.isNotBlank() && s.filePath == task.filePath)
+                        }
+                        val matchIdx = if (exactIdx >= 0) {
+                            exactIdx
+                        } else {
+                            remainingScanned.indexOfFirst { s ->
+                                s.filename.equals(task.filename, ignoreCase = true)
+                            }
+                        }
+
+                        if (matchIdx >= 0) {
+                            val matched = remainingScanned.removeAt(matchIdx)
+                            reconciledCompleted.add(
+                                task.copy(
+                                    filename = matched.filename,
+                                    contentUri = matched.contentUri.ifBlank { task.contentUri },
+                                    filePath = matched.filePath.ifBlank { task.filePath },
+                                    displayPath = matched.displayPath,
+                                    downloadedBytes = matched.sizeBytes,
+                                    totalBytes = matched.sizeBytes,
+                                ),
+                            )
+                        }
+                        // If not found in the EncoderStudio folder, the file was deleted/moved -> drop it.
+                    }
+
+                    // Import any video files present in the folder that are not yet tracked.
+                    for (extra in remainingScanned) {
+                        val isReserved = extra.contentUri in reservedUris ||
+                            (extra.filePath.isNotBlank() && extra.filePath in reservedPaths) ||
+                            extra.filename.lowercase() in reservedNames
+                        if (isReserved) continue
+
+                        val uniqueKey = extra.contentUri.ifBlank { extra.filePath }
+                        reconciledCompleted.add(
+                            DownloadTask(
+                                id = "folder_${uniqueKey.hashCode().toUInt().toString(16)}",
+                                url = uniqueKey,
+                                filename = extra.filename,
+                                status = DownloadStatus.COMPLETED,
+                                downloadedBytes = extra.sizeBytes,
+                                totalBytes = extra.sizeBytes,
+                                contentUri = extra.contentUri,
+                                filePath = extra.filePath,
+                                displayPath = extra.displayPath,
+                                createdAtMs = extra.modifiedAtMs,
+                                completedAtMs = extra.modifiedAtMs,
+                            ),
+                        )
+                    }
+
+                    val next = activeTasks + reconciledCompleted.sortedByDescending { it.completedAtMs }
+                    if (next != current) {
+                        updateTasks(persist = true) { next }
+                    }
+                }
+            } finally {
+                syncInFlight.set(false)
+            }
+        }
+    }
 
     private fun scheduleNext() {
         synchronized(scheduleLock) {
