@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.EncoderStudio.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_studio_splash</item>
+        <item name="windowSplashScreenAnimationDuration">650</item>
+        <item name="windowSplashScreenBackground">#060912</item>
+        <item name="postSplashScreenTheme">@style/Theme.EncoderStudio</item>
+    </style>
+
+    <style name="Theme.EncoderStudio" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#060912</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.NextPlayer.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_studio_splash</item>
+        <item name="windowSplashScreenBackground">#060912</item>
+        <item name="postSplashScreenTheme">@style/Theme.NextPlayer</item>
+    </style>
+
+    <style name="Theme.NextPlayer" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar" />
+</resources>
